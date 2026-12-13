@@ -1,0 +1,63 @@
+import type { Difficulty } from '../config/bots';
+import type { MatchMode } from '../config/timings';
+import { createStore } from './store';
+
+export interface Settings {
+  sensX: number;
+  sensY: number;
+  adsMult: number;
+  touch: 'auto' | 'on' | 'off';
+  buttonScale: number;
+  leftHanded: boolean;
+  renderScale: number;
+  shadows: boolean;
+  showFps: boolean;
+  masterVol: number;
+  sfxVol: number;
+  mode: MatchMode;
+  difficulty: Difficulty;
+  infiniteCredits: boolean;
+  infiniteAmmo: boolean;
+  crosshairColor: string;
+  playerName: string;
+}
+
+const DEFAULTS: Settings = {
+  sensX: 1, sensY: 1, adsMult: 0.8, touch: 'auto', buttonScale: 1, leftHanded: false,
+  renderScale: 1, shadows: true, showFps: false, masterVol: 0.8, sfxVol: 0.9,
+  mode: 'swiftplay', difficulty: 'medium', infiniteCredits: false, infiniteAmmo: false,
+  crosshairColor: '#2EC4B6', playerName: 'You',
+};
+
+const KEY = 'pvm.settings.v1';
+
+function load(): Settings {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+  } catch {
+    /* storage unavailable: use defaults */
+  }
+  return { ...DEFAULTS };
+}
+
+export const settingsStore = createStore<Settings>(load());
+
+settingsStore.subscribe(() => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settingsStore.get()));
+  } catch {
+    /* storage unavailable: settings stay in memory */
+  }
+});
+
+export function isTouchMode(): boolean {
+  const t = settingsStore.get().touch;
+  if (t === 'on') return true;
+  if (t === 'off') return false;
+  try {
+    return window.matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
+}

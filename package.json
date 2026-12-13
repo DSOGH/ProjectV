@@ -1,0 +1,13 @@
+{
+  "name": "project-v-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/test/*.test.ts",
+    "build": "node scripts/build.mjs",
+    "build:single": "node scripts/build.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  }
+}
