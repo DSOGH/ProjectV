@@ -79,9 +79,6 @@ export const FOUNDRY: MapDef = {
     // Market hall roof and the mid window lintel
     { min: [18, 5.2, -14], max: [46, 5.6, 18], mat: 'roof' },
     { min: [14, 3, 0], max: [18, 6, 4], mat: 'wall' },
-    // Accent trims on site walls
-    { min: [-48, 0, -40.2], max: [-18, 0.35, -40], mat: 'trim', ghost: true },
-    { min: [16, 0, -42.2], max: [48, 0.35, -42], mat: 'trim', ghost: true },
   ],
   stairs: [{ x0: -34, z0: 26, x1: -30, z1: 32, y0: 0, y1: CW, dir: '-z', steps: 10, mat: 'metal' }],
   spawns: {
@@ -130,6 +127,12 @@ export const FOUNDRY: MapDef = {
     { id: 'doorB', label: 'B Gate', min: [30, 0, -17.3], max: [36, 4.8, -16.7], switches: [[29, 1.4, -18.05], [37, 1.4, -13.95]] },
   ],
   teleporters: [],
+  props: [
+    [1, 17], [1, 40], [47, 43], [18, 30], [31, 18], [34, 32], [47, 19], [2, 13], [48, 15], [33, 5], [29, 31], [15, 5],
+  ].flatMap(([c, r]) => [
+    { kind: 'barrel' as const, p: C(c, r, 0) },
+    { kind: 'barrel' as const, p: [c * 2 - 49 + (c > 24 ? -0.75 : 0.75), 0, r * 2 - 49 + 0.35] as P3 },
+  ]),
   strategy: {
     staging: {
       A: [

@@ -109,7 +109,7 @@ export interface WeaponDef {
   audio: AudioClass;
 }
 
-const RIFLE_SPREAD: SpreadDef = { base: 0.25, move: 6, jump: 12, crouchMult: 0.85, adsMult: 0.75, sprayGrowth: 0.18, sprayMax: 2.6 };
+const RIFLE_SPREAD: SpreadDef = { base: 0.25, move: 3.4, jump: 8, crouchMult: 0.85, adsMult: 0.75, sprayGrowth: 0.18, sprayMax: 2.6 };
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pike: {
@@ -191,7 +191,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     cost: 2250, mag: 12, reserve: 36, fireMode: 'semi', rate: 6.5, pellets: 1,
     damage: [ { from: 0, head: 195, body: 65, leg: 49 }, { from: 50, head: 180, body: 60, leg: 45 } ],
     range: 120, equipTime: 1.0, reloadTime: 2.5, emptyReloadTime: 2.5,
-    spread: { base: 0.15, move: 6, jump: 12, crouchMult: 0.85, adsMult: 0.5, sprayGrowth: 0.6, sprayMax: 3 },
+    spread: { base: 0.15, move: 3.6, jump: 8, crouchMult: 0.85, adsMult: 0.5, sprayGrowth: 0.6, sprayMax: 3 },
     recoil: { climb: 1.2, climbShots: 3, tailClimb: 0.4, swayAmp: 0.6, swayFreq: 1.1, recoveryDelay: 0.15, recoveryRate: 7, viewKick: 0.45 },
     adsZoom: 1.5, penetration: 2, moveMult: 0.95, suppressed: false, audio: 'rifle',
   },
@@ -218,7 +218,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     cost: 4700, mag: 5, reserve: 10, fireMode: 'bolt', rate: 0.6, pellets: 1,
     damage: [ { from: 0, head: 255, body: 150, leg: 127 } ],
     range: 200, equipTime: 1.25, reloadTime: 3.7, emptyReloadTime: 3.7,
-    spread: { base: 4.5, move: 6, jump: 12, crouchMult: 0.9, adsMult: 0, sprayGrowth: 0, sprayMax: 0 },
+    spread: { base: 4.5, move: 5, jump: 10, crouchMult: 0.9, adsMult: 0, sprayGrowth: 0, sprayMax: 0 },
     recoil: { climb: 4, climbShots: 1, tailClimb: 0, swayAmp: 0, swayFreq: 0, recoveryDelay: 0.3, recoveryRate: 3, viewKick: 0.6 },
     alt: { kind: 'zoom', zoom: [2.5, 5] },
     adsZoom: 2.5, penetration: 2, moveMult: 0.9, suppressed: false, audio: 'sniper',

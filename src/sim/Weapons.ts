@@ -22,6 +22,18 @@ export interface WeaponEvents {
 
 const recoilTmp = { pitch: 0, yaw: 0 };
 
+/**
+ * Where the crosshair points: view angles plus the current recoil offset. The camera renders
+ * exactly this and the next bullet leaves along it, so crosshair and bullets always agree
+ * (spread aside).
+ */
+export function aimAngles(a: Actor, yaw: number, pitch: number, out: { yaw: number; pitch: number }): { yaw: number; pitch: number } {
+  recoilAt(a.weapon.def, a.spray, recoilTmp);
+  out.yaw = yaw + recoilTmp.yaw * DEG;
+  out.pitch = pitch + recoilTmp.pitch * DEG;
+  return out;
+}
+
 export function switchSlot(a: Actor, slot: WeaponSlot, ev: WeaponEvents): boolean {
   if (slot === a.slot || !a.weapons[slot]) return false;
   a.slot = slot;
@@ -63,10 +75,10 @@ function fireOne(a: Actor, now: number, infiniteAmmo: boolean, spreadMult: numbe
     spray: a.spray,
     mult: spreadMult,
   });
-  recoilAt(def, a.spray, recoilTmp);
+  const aim = aimAngles(a, a.yaw, a.pitch, { yaw: 0, pitch: 0 });
   a.spray += 1;
   a.lastShot = now;
-  return { def, yaw: a.yaw + recoilTmp.yaw * DEG, pitch: a.pitch + recoilTmp.pitch * DEG, spread, heavy: false };
+  return { def, yaw: aim.yaw, pitch: aim.pitch, spread, heavy: false };
 }
 
 /**

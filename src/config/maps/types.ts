@@ -95,6 +95,11 @@ export interface TeleporterDef {
   yaw: number;
 }
 
+export interface PropDef {
+  kind: 'barrel';
+  p: P3;
+}
+
 export interface MapTheme {
   skyTop: number;
   skyBottom: number;
@@ -124,6 +129,8 @@ export interface MapDef {
   callouts: CalloutDef[];
   doors: DoorDef[];
   teleporters: TeleporterDef[];
+  /** Instanced decorative props with simple box collision. */
+  props?: PropDef[];
   strategy: StrategyDef;
   theme: MapTheme;
 }

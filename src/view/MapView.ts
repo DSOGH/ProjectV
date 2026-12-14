@@ -3,24 +3,13 @@ import type { MapTheme, MatTag } from '../config/maps/types';
 import type { CompiledMap } from '../sim/MapCompile';
 import type { Solid } from '../sim/Collision';
 
-/** Procedural tiling texture (concrete speckle + panel seams), shared by the whole map. */
-function makeSurfaceTexture(): THREE.CanvasTexture {
+type Painter = (g: CanvasRenderingContext2D, n: number) => void;
+
+function canvasTexture(n: number, paint: Painter): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = n;
   const g = c.getContext('2d') as CanvasRenderingContext2D;
-  g.fillStyle = '#c8c8c8';
-  g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 1400; i++) {
-    const v = 150 + Math.floor(Math.random() * 90);
-    g.fillStyle = `rgb(${v},${v},${v})`;
-    g.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 2, 1 + Math.random() * 2);
-  }
-  g.strokeStyle = 'rgba(60,60,60,0.55)';
-  g.lineWidth = 2;
-  g.strokeRect(1, 1, 126, 126);
-  g.strokeStyle = 'rgba(255,255,255,0.25)';
-  g.lineWidth = 1;
-  g.strokeRect(4, 4, 120, 120);
+  paint(g, n);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -28,39 +17,169 @@ function makeSurfaceTexture(): THREE.CanvasTexture {
   return t;
 }
 
+function speckle(g: CanvasRenderingContext2D, n: number, count: number, lo: number, hi: number, alpha = 1): void {
+  for (let i = 0; i < count; i++) {
+    const v = lo + Math.floor(Math.random() * (hi - lo));
+    g.fillStyle = `rgba(${v},${v},${v},${alpha})`;
+    const s = 1 + Math.random() * 2.5;
+    g.fillRect(Math.random() * n, Math.random() * n, s, s);
+  }
+}
+
+const PAINTERS: Record<string, Painter> = {
+  wall: (g, n) => {
+    g.fillStyle = '#c9c6c0';
+    g.fillRect(0, 0, n, n);
+    speckle(g, n, 2600, 150, 230);
+    // poured-concrete panels with tie holes
+    g.strokeStyle = 'rgba(40,40,40,0.55)';
+    g.lineWidth = 3;
+    g.strokeRect(0, 0, n, n);
+    g.beginPath();
+    g.moveTo(0, n / 2);
+    g.lineTo(n, n / 2);
+    g.stroke();
+    g.fillStyle = 'rgba(50,50,50,0.6)';
+    for (const [x, y] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+      g.beginPath();
+      g.arc(x * n, y * n, 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    const grad = g.createLinearGradient(0, 0, 0, n);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(60,45,35,0.18)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, n, n);
+  },
+  floor: (g, n) => {
+    g.fillStyle = '#bdb8b0';
+    g.fillRect(0, 0, n, n);
+    speckle(g, n, 3000, 140, 220);
+    g.strokeStyle = 'rgba(30,30,30,0.5)';
+    g.lineWidth = 2;
+    for (let i = 0; i <= 2; i++) {
+      g.beginPath();
+      g.moveTo((i * n) / 2, 0);
+      g.lineTo((i * n) / 2, n);
+      g.moveTo(0, (i * n) / 2);
+      g.lineTo(n, (i * n) / 2);
+      g.stroke();
+    }
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = 'rgba(70,60,50,0.08)';
+      g.beginPath();
+      g.arc(Math.random() * n, Math.random() * n, 10 + Math.random() * 30, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+  metal: (g, n) => {
+    g.fillStyle = '#9aa3ad';
+    g.fillRect(0, 0, n, n);
+    speckle(g, n, 900, 120, 200, 0.5);
+    // diamond plate
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    const st = n / 8;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      g.save();
+      g.translate(x * st + (y % 2) * st * 0.5 + st * 0.25, y * st + st * 0.5);
+      g.rotate(y % 2 ? 0.7 : -0.7);
+      g.fillRect(-st * 0.22, -2, st * 0.44, 4);
+      g.restore();
+    }
+    g.strokeStyle = 'rgba(20,24,30,0.6)';
+    g.lineWidth = 3;
+    g.strokeRect(1, 1, n - 2, n - 2);
+    g.fillStyle = 'rgba(30,30,30,0.7)';
+    for (const [x, y] of [[6, 6], [n - 6, 6], [6, n - 6], [n - 6, n - 6]]) {
+      g.beginPath();
+      g.arc(x, y, 3, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+  crate: (g, n) => {
+    g.fillStyle = '#b08a5a';
+    g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = i % 2 ? 'rgba(90,60,30,0.18)' : 'rgba(255,230,190,0.1)';
+      g.fillRect(0, (i * n) / 6, n, n / 6);
+      g.fillStyle = 'rgba(60,40,20,0.5)';
+      g.fillRect(0, (i * n) / 6, n, 2);
+    }
+    speckle(g, n, 700, 60, 120, 0.35);
+    g.strokeStyle = '#5b4026';
+    g.lineWidth = n / 14;
+    g.strokeRect(n / 28, n / 28, n - n / 14, n - n / 14);
+    g.beginPath();
+    g.moveTo(n / 14, n / 14);
+    g.lineTo(n - n / 14, n - n / 14);
+    g.stroke();
+  },
+  low: (g, n) => {
+    g.fillStyle = '#b9b5ad';
+    g.fillRect(0, 0, n, n);
+    speckle(g, n, 1800, 140, 210);
+    g.fillStyle = 'rgba(255,181,71,0.85)';
+    for (let i = -n; i < n * 2; i += n / 4) {
+      g.beginPath();
+      g.moveTo(i, 0);
+      g.lineTo(i + n / 8, 0);
+      g.lineTo(i + n / 8 - n / 6, n / 6);
+      g.lineTo(i - n / 6, n / 6);
+      g.fill();
+    }
+    g.fillStyle = 'rgba(20,20,20,0.85)';
+    g.fillRect(0, n / 6, n, 3);
+  },
+  trim: (g, n) => {
+    g.fillStyle = '#e9e5df';
+    g.fillRect(0, 0, n, n);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let i = 0; i < n; i += n / 8) g.fillRect(0, i, n, 2);
+  },
+};
+
+const GROUP: Record<MatTag, string> = { floor: 'floor', wall: 'wall', crate: 'crate', stall: 'crate', metal: 'metal', roof: 'metal', low: 'low', trim: 'trim' };
+const TILE: Record<string, number> = { floor: 0.25, wall: 0.25, crate: 0.9, metal: 0.5, low: 0.5, trim: 1 };
+
 function matColor(mat: MatTag, s: Solid, theme: MapTheme, out: THREE.Color): THREE.Color {
   switch (mat) {
     case 'floor': return out.setHex(theme.floor);
-    case 'crate': return out.setHex(0x9a7448);
-    case 'metal': return out.setHex(0x4a5562);
-    case 'low': return out.setHex(0x8b8780);
-    case 'stall': return out.setHex(0x7d5a3c);
+    case 'crate': return out.setHex(0xc8a070);
+    case 'stall': return out.setHex(0x9a6a48);
+    case 'metal': return out.setHex(0x6e7a88);
+    case 'low': return out.setHex(0xa8a49c);
     case 'trim': return out.setHex(theme.accent);
-    case 'roof': return out.setHex(0x3a4048);
+    case 'roof': return out.setHex(0x4a525c);
     case 'wall': {
       const cx = (s.minX + s.maxX) / 2;
-      return out.setHex(cx < -12 ? theme.wallA : cx > 12 ? theme.wallB : 0x8a8580);
+      return out.setHex(cx < -12 ? theme.wallA : cx > 12 ? theme.wallB : 0x9a958e);
     }
   }
 }
 
-/** Builds one merged, vertex-coloured mesh for all static map solids (1 draw call). */
-export function buildMapMesh(map: CompiledMap, theme: MapTheme): { mesh: THREE.Mesh; texture: THREE.Texture; material: THREE.Material } {
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const uv: number[] = [];
-  const col: number[] = [];
-  const idx: number[] = [];
+export interface MapMeshes {
+  group: THREE.Group;
+  dispose(): void;
+}
+
+/** One merged, vertex-coloured, textured mesh per surface family (~6 draw calls for the map). */
+export function buildMapMesh(map: CompiledMap, theme: MapTheme): MapMeshes {
+  const buckets = new Map<string, { pos: number[]; nor: number[]; uv: number[]; col: number[]; idx: number[] }>();
   const c = new THREE.Color();
-  const tile = 0.25;
   for (const s of map.solids) {
+    const key = GROUP[s.mat];
+    let B = buckets.get(key);
+    if (!B) {
+      B = { pos: [], nor: [], uv: [], col: [], idx: [] };
+      buckets.set(key, B);
+    }
+    const tile = TILE[key];
     matColor(s.mat, s, theme, c);
-    const jitter = 0.92 + ((s.id * 2654435761) % 1000) / 1000 * 0.12;
+    const jitter = 0.9 + ((s.id * 2654435761) % 1000) / 1000 * 0.16;
     const r = c.r * jitter;
     const g = c.g * jitter;
     const b = c.b * jitter;
     const x0 = s.minX, y0 = s.minY, z0 = s.minZ, x1 = s.maxX, y1 = s.maxY, z1 = s.maxZ;
-    // faces: [normal, 4 corners]; skip bottom face
     const faces: Array<[number, number, number, number[][]]> = [
       [0, 1, 0, [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]]],
       [1, 0, 0, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]],
@@ -70,34 +189,53 @@ export function buildMapMesh(map: CompiledMap, theme: MapTheme): { mesh: THREE.M
     ];
     for (const [nx, ny, nz, q] of faces) {
       if (s.mat === 'floor' && ny === 0) continue;
-      const base = pos.length / 3;
-      const shade = ny === 1 ? 1 : nx !== 0 ? 0.86 : 0.78;
+      const base = B.pos.length / 3;
+      const shade = ny === 1 ? 1 : nx !== 0 ? 0.84 : 0.76;
       for (const v of q) {
-        pos.push(v[0], v[1], v[2]);
-        nor.push(nx, ny, nz);
-        const u = ny !== 0 ? v[0] : nx !== 0 ? v[2] : v[0];
-        const w = ny !== 0 ? v[2] : v[1];
-        uv.push(u * tile, w * tile);
-        // subtle ambient occlusion toward the floor
-        const ao = ny === 0 ? 0.72 + 0.28 * Math.min(1, v[1] / 2.5) : 1;
-        col.push(r * shade * ao, g * shade * ao, b * shade * ao);
+        B.pos.push(v[0], v[1], v[2]);
+        B.nor.push(nx, ny, nz);
+        let u: number;
+        let w: number;
+        if (key === 'crate') {
+          // one crate panel per face
+          u = ny !== 0 ? (v[0] - x0) / Math.max(0.5, x1 - x0) : nx !== 0 ? (v[2] - z0) / Math.max(0.5, z1 - z0) : (v[0] - x0) / Math.max(0.5, x1 - x0);
+          w = ny !== 0 ? (v[2] - z0) / Math.max(0.5, z1 - z0) : (v[1] - y0) / Math.max(0.5, y1 - y0);
+          u *= Math.max(1, Math.round((ny !== 0 || nz !== 0 ? x1 - x0 : z1 - z0) / 2));
+        } else {
+          u = (ny !== 0 ? v[0] : nx !== 0 ? v[2] : v[0]) * tile;
+          w = (ny !== 0 ? v[2] : v[1]) * tile;
+        }
+        B.uv.push(u, w);
+        const ao = ny === 0 ? 0.62 + 0.38 * Math.min(1, (v[1] - y0 + (y0 > 0.1 ? 1 : 0)) / 2.2) : 1;
+        B.col.push(r * shade * ao, g * shade * ao, b * shade * ao);
       }
-      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      B.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setIndex(idx);
-  geo.computeBoundingSphere();
-  const texture = makeSurfaceTexture();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, map: texture, roughness: 0.88, metalness: 0.05, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return { mesh, texture, material };
+  const group = new THREE.Group();
+  const owned: Array<{ dispose(): void }> = [];
+  for (const [key, B] of buckets) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(B.nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3));
+    geo.setIndex(B.idx);
+    geo.computeBoundingSphere();
+    const tex = canvasTexture(256, PAINTERS[key]);
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, map: tex, side: THREE.DoubleSide,
+      roughness: key === 'metal' ? 0.45 : key === 'trim' ? 0.4 : 0.9,
+      metalness: key === 'metal' ? 0.55 : 0.02,
+      emissive: key === 'trim' ? theme.accent : 0x000000, emissiveIntensity: key === 'trim' ? 0.35 : 0,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = key !== 'floor';
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    owned.push(geo, tex, mat);
+  }
+  return { group, dispose: () => owned.forEach((o) => o.dispose()) };
 }
 
 /** Gradient sky dome with a sun disc (no textures). */

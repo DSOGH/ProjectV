@@ -72,6 +72,7 @@ export interface HudState {
   ads: boolean;
   zoom: number;
   spread: number;
+  fov: number;
   buyOpen: boolean;
   scoreOpen: boolean;
   paused: boolean;
@@ -91,7 +92,7 @@ export const initialHud = (): HudState => ({
   health: 100, shield: 0, ammo: 0, reserve: 0, weaponName: '', weaponId: 'pike', slot: 'secondary', hasPrimary: false,
   credits: 800, phase: 'BUY', timer: 30, round: 1, scoreUs: 0, scoreThem: 0, side: 'atk', aliveUs: 5, aliveThem: 5,
   callout: '', hasCharge: false, canPlant: false, canDefuse: false, canSwitch: false, progress: 0, progressLabel: '',
-  planted: false, chargeTimer: 0, alive: true, spectating: '', reloading: 0, ads: false, zoom: 0, spread: 0,
+  planted: false, chargeTimer: 0, alive: true, spectating: '', reloading: 0, ads: false, zoom: 0, spread: 0, fov: 72,
   buyOpen: false, scoreOpen: false, paused: false, banner: null, feed: [], rows: [], report: [], hitMarker: 0,
   damageDir: null, fps: 0, matchOver: null, flash: 0, centerMsg: '',
 });

@@ -215,14 +215,15 @@ export function hitboxes(a: Actor, out: Hitboxes): Hitboxes {
   const y = a.body.y;
   out.hx = a.body.x;
   out.hz = a.body.z;
+  // Matches view/Models.ts: helmet centre 0.16 below the top, torso from hips to collar.
   out.hr = 0.15;
   out.hy = y + h - 0.16;
-  out.tAy = y + 0.86 * s;
-  out.tBy = y + h - 0.42;
-  out.tr = 0.25;
-  out.lAy = y + 0.14;
-  out.lBy = y + 0.8 * s;
-  out.lr = 0.2;
+  out.tAy = y + 1.0 * s;
+  out.tBy = y + h - 0.5;
+  out.tr = 0.24;
+  out.lAy = y + 0.16;
+  out.lBy = y + 0.78 * s;
+  out.lr = 0.19;
   return out;
 }
 

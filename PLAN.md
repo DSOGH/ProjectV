@@ -1,7 +1,7 @@
 # PROJECT V-MOBILE — build plan
 
-Build: `npm run build` → `dist/index.html` (single file; `three@0.170` loaded via import map from jsDelivr).
-Checks: `npm run typecheck` · `npm test` (node:test via tsx) · `npm run smoke` (headless Chrome with a stand-in three module).
+Build: `npm run build` → `dist/index.html` (single self-contained file; three.js r170 is vendored in `vendor/three` (MIT) and bundled).
+Checks: `npm run typecheck` · `npm test` (node:test via tsx) · `npm run shots` (real WebGL screenshots in headless Chrome/SwiftShader → /tmp/shots).
 
 ## Phase 0 — scaffold, configs, tests
 - [x] Configs: weapons (full arsenal), economy, timings/modes, movement, bot difficulties, maps
@@ -32,6 +32,16 @@ Checks: `npm run typecheck` · `npm test` (node:test via tsx) · `npm run smoke`
 - [x] Attack plan (site pick, staging routes, entry, carrier plants, post-plant holds, charge recovery)
 - [x] Defense (anchors per site + mid, retake and defuse after plant), perception (view cone + LOS + hearing)
 - [x] Difficulty profiles Easy/Medium/Hard/Elite, real economy buying
+
+## Round 2 — feel & visuals
+- [x] Aiming: camera shows the full recoil offset so crosshair = next bullet; hitboxes re-fit (torso no longer covers the lower head); lower moving spread; crosshair gap maps the real error through the FOV
+- [x] Raw pointer-lock input with spike filtering; 1:1 touch look (no multiplier), finger-down never jumps; Fire button aims with the same deltas; joystick dead zone + follow
+- [x] Touch aim assist (slow-down near visible enemies, default on, toggle in Settings) + touch look sensitivity
+- [x] Tests: crosshair ray alignment, first-shot accuracy (200/200 heads at 25 m), spray bullets follow the crosshair
+- [x] Operators: helmet + visor, plated torso, shoulder pads, backpack, jointed limbs, two colourways, walk/run/crouch/shoot/death
+- [x] Viewmodel: gloved hands, per-class weapon silhouettes (receiver/barrel/handguard/mag/stock/optic), mag-out reload, equip raise, ADS
+- [x] Map: per-surface procedural textures, instanced barrels, sun + ambient + hemisphere lighting
+- [x] UI: new menu with lobby operator, HUD (pips, bars, ammo with icon), buy grid with rendered silhouettes, icon touch buttons, 844x390 layout
 
 ## Not done (scope cut for this run)
 - [ ] Phase 6: Terrace, Oasis Relay, Spire, Sanctum

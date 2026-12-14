@@ -1,12 +1,11 @@
 // Bundles src/ into one self-contained dist/index.html (inline JS + CSS).
-// `three` stays external and is resolved through an import map at runtime.
+// three.js r170 (MIT, vendor/three/LICENSE) is bundled in; its license header is kept.
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
 const result = await build({
   entryPoints: [resolve(root, 'src/main.tsx')],
@@ -17,9 +16,9 @@ const result = await build({
   minify: true,
   jsx: 'automatic',
   outdir: resolve(root, 'dist/.tmp'),
-  external: ['three'],
+  alias: { three: resolve(root, 'vendor/three/three.module.js') },
   define: { 'process.env.NODE_ENV': '"production"' },
-  legalComments: 'none',
+  legalComments: 'inline',
   logLevel: 'warning',
 });
 
@@ -43,7 +42,6 @@ const html = `<!DOCTYPE html>
 <title>PROJECT V-MOBILE</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap" />
-<script type="importmap">{"imports":{"three":"${THREE_URL}"}}</script>
 <style>${css}</style>
 </head>
 <body>

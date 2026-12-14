@@ -17,7 +17,7 @@ test('movement error scales with current speed; walking is about a third of runn
   const base = WEAPONS.ironclad.spread.base;
   const runExtra = run - base;
   const walkExtra = walk - base;
-  assert.ok(runExtra > 5);
+  assert.ok(runExtra > 3);
   const ratio = walkExtra / runExtra;
   assert.ok(ratio > 0.25 && ratio < 0.45, `walk/run ratio ${ratio}`);
 });
@@ -28,7 +28,7 @@ test('counter-strafe: almost-stopped velocity gives first-shot accuracy', () => 
 
 test('jump, crouch and ADS modifiers', () => {
   const base = computeSpread(WEAPONS.ironclad, still);
-  assert.ok(computeSpread(WEAPONS.ironclad, { ...still, airborne: true }) > base + 10);
+  assert.ok(computeSpread(WEAPONS.ironclad, { ...still, airborne: true }) > base + 6);
   assert.ok(computeSpread(WEAPONS.ironclad, { ...still, crouching: true }) < base);
   assert.ok(computeSpread(WEAPONS.ironclad, { ...still, ads: true }) < base);
   assert.equal(computeSpread(WEAPONS.longbow, { ...still, ads: true }), 0, 'scoped sniper is perfect');

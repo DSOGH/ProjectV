@@ -75,6 +75,8 @@ export function attachDesktop(canvas: HTMLElement, s: InputState, opts: { wantsL
   };
   const onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement !== canvas) return;
+    // Some browsers emit a bogus huge delta right after locking; drop those spikes.
+    if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
     s.lookDX += e.movementX;
     s.lookDY += e.movementY;
   };
@@ -82,8 +84,15 @@ export function attachDesktop(canvas: HTMLElement, s: InputState, opts: { wantsL
     if (document.pointerLockElement !== canvas) {
       if (opts.wantsLock()) {
         try {
-          const r = canvas.requestPointerLock() as unknown;
-          if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => undefined);
+          // Raw (unaccelerated) mouse input where supported; fall back to the default lock.
+          const req = canvas.requestPointerLock as unknown as (o?: { unadjustedMovement?: boolean }) => unknown;
+          const r = req.call(canvas, { unadjustedMovement: true });
+          if (r && typeof (r as Promise<void>).catch === 'function') {
+            (r as Promise<void>).catch(() => {
+              const r2 = canvas.requestPointerLock() as unknown;
+              if (r2 && typeof (r2 as Promise<void>).catch === 'function') (r2 as Promise<void>).catch(() => undefined);
+            });
+          }
         } catch {
           /* pointer lock unavailable */
         }

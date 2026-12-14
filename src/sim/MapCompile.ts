@@ -8,6 +8,8 @@ export interface CompiledMap {
   bounds: Rect;
   doors: Solid[];
   barriers: Solid[];
+  /** Collision for instanced props (rendered separately). */
+  props: Solid[];
 }
 
 let nextId = 1;
@@ -97,6 +99,7 @@ export function compileMap(def: MapDef): CompiledMap {
   solids.push(...gridBoxes(def));
   for (const s of def.stairs) solids.push(...stairsBoxes(s));
   for (const b of def.extra) solids.push(fromBox(b));
+  const props: Solid[] = (def.props ?? []).map((pr) => solid([pr.p[0] - 0.33, pr.p[1], pr.p[2] - 0.33], [pr.p[0] + 0.33, pr.p[1] + 1.1, pr.p[2] + 0.33], 'metal', true, 'static', 'prop'));
   const doors: Solid[] = def.doors.map((d) => solid(d.min, d.max, 'metal', false, 'door', d.id));
   for (const d of doors) d.enabled = false; // doors start open
   const barriers: Solid[] = [
@@ -105,10 +108,11 @@ export function compileMap(def: MapDef): CompiledMap {
   ];
   const world = new CollisionWorld();
   for (const s of solids) world.addSolid(s);
+  for (const s of props) world.addSolid(s);
   for (const s of doors) world.addSolid(s);
   for (const s of barriers) world.addSolid(s);
   world.build();
-  return { def, solids, world, bounds, doors, barriers };
+  return { def, solids, world, bounds, doors, barriers, props };
 }
 
 /** Name of the callout area containing a point. */

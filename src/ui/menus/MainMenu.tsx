@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { appStore, type MenuTab } from '../../state/app';
 import { settingsStore, type Settings } from '../../state/settings';
 import { useStore } from '../../state/store';
@@ -6,10 +6,11 @@ import { LobbyScene } from './Lobby';
 import { MAPS } from '../../config/maps';
 import { DIFFICULTIES, type Difficulty } from '../../config/bots';
 import { MODES, type MatchMode } from '../../config/timings';
-import { BUYABLE_WEAPONS, WEAPONS } from '../../config/weapons';
+import { WEAPONS, type WeaponId } from '../../config/weapons';
+import { weaponIcons } from '../../view/Icons';
 import { audio } from '../../audio/AudioEngine';
 
-const TABS: Array<[MenuTab, string]> = [
+export const TABS: Array<[MenuTab, string]> = [
   ['play', 'Play'],
   ['collection', 'Collection'],
   ['settings', 'Settings'],
@@ -17,6 +18,7 @@ const TABS: Array<[MenuTab, string]> = [
 
 export function MainMenu() {
   const tab = useStore(appStore, (s) => s.tab);
+  const name = useStore(settingsStore, (s) => s.playerName);
   const host = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = host.current;
@@ -25,6 +27,7 @@ export function MainMenu() {
     try {
       lobby = new LobbyScene(el);
       lobby.start();
+      (window as unknown as { __pvLobby?: LobbyScene }).__pvLobby = lobby;
     } catch {
       lobby = null; // WebGL unavailable: the menu still works over the plain background.
     }
@@ -36,13 +39,13 @@ export function MainMenu() {
     appStore.set({ tab: t });
   };
   return (
-    <div className="menu-root">
+    <div className={`menu-root tab-${tab}`}>
       <div className="lobby-host" ref={host} />
       <div className="menu-shade" />
       <header className="menu-top">
         <div className="logo">
           <span className="logo-v">V</span>
-          <span>PROJECT V-MOBILE</span>
+          <span className="logo-t">PROJECT V</span>
         </div>
         <nav className="menu-nav">
           {TABS.map(([id, label]) => (
@@ -51,6 +54,10 @@ export function MainMenu() {
             </button>
           ))}
         </nav>
+        <div className="profile cut-sm">
+          <span className="dot" />
+          {name || 'You'}
+        </div>
       </header>
       <main className="menu-body">
         {tab === 'play' && <PlayPanel />}
@@ -85,41 +92,53 @@ function PlayPanel() {
     appStore.set({ screen: 'match' });
   };
   return (
-    <div className="panel cut play-panel">
-      <h2>Deploy</h2>
-      <div className="map-card">
-        <div className="map-name">{MAPS[0].name}</div>
-        <div className="map-blurb">{MAPS[0].blurb}</div>
-        <div className="map-tag">2 sites · A / B</div>
+    <div className="play-col">
+      <div className="hero">
+        <div className="hero-kicker">5v5 · Tactical · Mobile</div>
+        <h1 className="hero-title">PROJECT<b>V</b></h1>
+        <div className="hero-sub">Plant the core. Hold the site. Win the round.</div>
       </div>
-      <label className="row">
-        <span>Mode</span>
-        <Seg<MatchMode> value={s.mode} options={[['swiftplay', `${MODES.swiftplay.label} (first to 5)`], ['standard', `${MODES.standard.label} (first to 13)`]]} onChange={(v) => set('mode', v)} />
-      </label>
-      <label className="row">
-        <span>Bots</span>
-        <Seg<Difficulty> value={s.difficulty} options={(Object.keys(DIFFICULTIES) as Difficulty[]).map((d) => [d, DIFFICULTIES[d].label])} onChange={(v) => set('difficulty', v)} />
-      </label>
-      <label className="row">
-        <span>Practice</span>
-        <span className="checks">
-          <label><input type="checkbox" checked={s.infiniteCredits} onChange={(e: Event) => set('infiniteCredits', (e.target as HTMLInputElement).checked)} /> Infinite credits</label>
-          <label><input type="checkbox" checked={s.infiniteAmmo} onChange={(e: Event) => set('infiniteAmmo', (e.target as HTMLInputElement).checked)} /> Infinite ammo</label>
-        </span>
-      </label>
-      <button className="btn big" onClick={start}>Play</button>
-      <p className="hint">Desktop: click to lock the mouse · WASD move · Shift walk · Ctrl crouch · Space jump · R reload · 1-3 weapons · hold F / 4 plant &amp; defuse · E door switch · B buy · Tab scores · Esc pause</p>
+      <div className="deploy cut">
+        <div className="deploy-map">
+          <div className="map-art" />
+          <div>
+            <div className="map-kicker">Map</div>
+            <div className="map-name">{MAPS[0].name}</div>
+            <div className="map-tag">2 sites · A / B</div>
+          </div>
+        </div>
+        <div className="deploy-opts">
+          <div className="opt">
+            <span>Mode</span>
+            <Seg<MatchMode> value={s.mode} options={[['swiftplay', `${MODES.swiftplay.label} · 5`], ['standard', `${MODES.standard.label} · 13`]]} onChange={(v) => set('mode', v)} />
+          </div>
+          <div className="opt">
+            <span>Bots</span>
+            <Seg<Difficulty> value={s.difficulty} options={(Object.keys(DIFFICULTIES) as Difficulty[]).map((d) => [d, DIFFICULTIES[d].label])} onChange={(v) => set('difficulty', v)} />
+          </div>
+          <div className="opt checks">
+            <label><input type="checkbox" checked={s.infiniteCredits} onChange={(e: Event) => set('infiniteCredits', (e.target as HTMLInputElement).checked)} /> Infinite credits</label>
+            <label><input type="checkbox" checked={s.infiniteAmmo} onChange={(e: Event) => set('infiniteAmmo', (e.target as HTMLInputElement).checked)} /> Infinite ammo</label>
+          </div>
+        </div>
+        <button className="play-btn" data-play onClick={start}>
+          <span>PLAY</span>
+          <svg viewBox="0 0 24 24" width="26" height="26"><path d="M7 4l12 8-12 8z" fill="currentColor" /></svg>
+        </button>
+      </div>
+      <p className="hint desk-only">Click the game to lock the mouse · WASD move · Shift walk · Ctrl crouch · Space jump · R reload · 1-3 weapons · hold F plant / defuse · E door switch · B buy · Tab scores · Esc pause</p>
     </div>
   );
 }
 
 function CollectionPanel() {
-  const cats: Array<[string, string[]]> = [
+  const cats: Array<[string, WeaponId[]]> = [
     ['Sidearms', ['pike', 'scatter', 'wasp', 'whisper', 'marshal']],
     ['SMGs', ['hornet', 'wraith']],
     ['Rifles', ['mastiff', 'warden', 'halcyon', 'ironclad']],
     ['Sniper', ['longbow']],
   ];
+  const icons = useMemo(() => weaponIcons(), []);
   return (
     <div className="panel cut collection">
       <h2>Arsenal</h2>
@@ -127,10 +146,11 @@ function CollectionPanel() {
         <section key={name}>
           <h3>{name}</h3>
           <div className="grid">
-            {ids.filter((id) => (BUYABLE_WEAPONS as string[]).includes(id)).map((id) => {
-              const w = WEAPONS[id as keyof typeof WEAPONS];
+            {ids.map((id) => {
+              const w = WEAPONS[id];
               return (
                 <div key={id} className="wcard cut">
+                  {icons.get(id) && <img className="wicon" src={icons.get(id)} alt="" />}
                   <div className="wname">{w.name}</div>
                   <div className="wrole">{w.role}</div>
                   <div className="wstats">
@@ -184,7 +204,9 @@ export function SettingsPanel() {
         <span>Touch controls</span>
         <Seg<Settings['touch']> value={s.touch} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]} onChange={(v) => set('touch', v)} />
       </label>
+      <Slider label="Touch look" k="touchSens" min={0.3} max={2.5} step={0.05} />
       <Slider label="Button scale" k="buttonScale" min={0.7} max={1.4} step={0.05} />
+      <Toggle label="Touch aim assist" k="aimAssist" />
       <Toggle label="Left-handed" k="leftHanded" />
       <h3>Crosshair</h3>
       <label className="row">

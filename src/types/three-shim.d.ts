@@ -31,6 +31,7 @@ declare module 'three' {
     lerpVectors(a: Vector3, b: Vector3, t: number): this;
     applyQuaternion(q: Quaternion): this;
     applyMatrix4(m: Matrix4): this;
+    applyMatrix3(m: Matrix3): this;
     applyEuler(e: Euler): this;
     setFromMatrixPosition(m: Matrix4): this;
     dot(v: Vector3): number;
@@ -40,6 +41,15 @@ declare module 'three' {
   }
   export class Vector4 {
     constructor(x?: number, y?: number, z?: number, w?: number);
+    [key: string]: Any;
+  }
+  export class Box3 {
+    constructor();
+    min: Vector3;
+    max: Vector3;
+    setFromObject(o: Object3D): this;
+    getCenter(v: Vector3): Vector3;
+    getSize(v: Vector3): Vector3;
     [key: string]: Any;
   }
   export class Euler {
@@ -55,6 +65,11 @@ declare module 'three' {
     constructor(x?: number, y?: number, z?: number, w?: number);
     setFromEuler(e: Euler): this;
     setFromAxisAngle(axis: Vector3, angle: number): this;
+    [key: string]: Any;
+  }
+  export class Matrix3 {
+    constructor();
+    getNormalMatrix(m: Matrix4): this;
     [key: string]: Any;
   }
   export class Matrix4 {

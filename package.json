@@ -8,6 +8,6 @@
     "test": "node --import tsx --test src/test/*.test.ts",
     "build": "node scripts/build.mjs",
     "build:single": "node scripts/build.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "shots": "node scripts/shots.mjs 1280x720 844x390"
   }
 }

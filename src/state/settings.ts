@@ -8,6 +8,8 @@ export interface Settings {
   adsMult: number;
   touch: 'auto' | 'on' | 'off';
   buttonScale: number;
+  touchSens: number;
+  aimAssist: boolean;
   leftHanded: boolean;
   renderScale: number;
   shadows: boolean;
@@ -23,7 +25,7 @@ export interface Settings {
 }
 
 const DEFAULTS: Settings = {
-  sensX: 1, sensY: 1, adsMult: 0.8, touch: 'auto', buttonScale: 1, leftHanded: false,
+  sensX: 1, sensY: 1, adsMult: 0.8, touch: 'auto', buttonScale: 1, touchSens: 1, aimAssist: true, leftHanded: false,
   renderScale: 1, shadows: true, showFps: false, masterVol: 0.8, sfxVol: 0.9,
   mode: 'swiftplay', difficulty: 'medium', infiniteCredits: false, infiniteAmmo: false,
   crosshairColor: '#2EC4B6', playerName: 'You',
