@@ -43,9 +43,15 @@ Checks: `npm run typecheck` · `npm test` (node:test via tsx) · `npm run shots`
 - [x] Map: per-surface procedural textures, instanced barrels, sun + ambient + hemisphere lighting
 - [x] UI: new menu with lobby operator, HUD (pips, bars, ammo with icon), buy grid with rendered silhouettes, icon touch buttons, 844x390 layout
 
+## Round 3 — compact Foundry + lighting
+- [x] Foundry rebuilt on an 88 × 112 m footprint (was 100 × 100 with far more open floor): 4 m chokes, offset tunnels, zig-zag catwalk, roofed hall and tunnel, mixed-height cover (1.0 / 1.4 / 2.2 m), B loading dock as the elevated B spot
+- [x] Pacing measured through the nav graph and asserted in `src/test/mapscale.test.ts` (spawn→site, mid→site, rotation, site size, sightline distribution)
+- [x] Lighting: warm low sun with a texel-snapped 52 m shadow box, hemisphere + cool bounce + ambient, baked vertex AO (crease + overhead occlusion), emissive light strips + 3 point lights on desktop, horizon-tinted fog, separate viewmodel light rig
+
 ## Not done (scope cut for this run)
 - [ ] Phase 6: Terrace, Oasis Relay, Spire, Sanctum
 - [ ] Phase 7: Store + Store Rotation Configurator; full crosshair builder (only colour preset now); button layout editor
 - [ ] Phase 8: skin system, skin lines, Pulse Balisong, kill banners, skin packs
 - [ ] Phase 9: perf pass on throttled mobile profile; memory baseline check
+- [ ] Bloom post-process (needs EffectComposer addons; skipped to keep mobile cheap)
 - [ ] Inspect (Y) animation; bots using door switches; utility-AI scoring beyond the current rule-based brain

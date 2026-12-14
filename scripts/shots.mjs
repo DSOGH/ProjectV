@@ -19,11 +19,14 @@ for (const [w, h] of sizes) {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`${w}x${h} ${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${w}x${h} pageerror: ${e.message}`));
   await page.route('**/fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  const t0 = Date.now();
   await page.goto('file://' + resolve(root, 'dist/index.html') + '?debug');
   await page.waitForTimeout(2500);
   if (steps.includes('menu')) await page.screenshot({ path: `${out}/menu-${w}x${h}.png` });
   await page.evaluate(() => (document.querySelector('[data-play]'))?.click());
-  await page.waitForFunction(() => !!window.__pvGame, null, { timeout: 30000 });
+  const t1 = Date.now();
+  await page.waitForFunction(() => !!window.__pvGame, null, { timeout: 60000 });
+  console.log(`${w}x${h}: match ready ${Date.now() - t1} ms after PLAY`);
   await page.evaluate(() => { const g = window.__pvGame; g.setManual(true); g.advance(1.5); });
   if (steps.includes('buy')) {
     await page.evaluate(() => window.__pvGame.setBuyOpen(true));
@@ -47,6 +50,19 @@ for (const [w, h] of sizes) {
     });
     await page.waitForTimeout(200);
     await page.screenshot({ path: `${out}/model-${w}x${h}.png` });
+  }
+  if (steps.includes('places')) {
+    const places = { asite: [-21, -31, -35, -43], bsite: [33, -31, 23, -41], mid: [-1, -15, -3, -29], hall: [19, 1, 29, -17] };
+    for (const [name, [x, z, lx, lz]] of Object.entries(places)) {
+      await page.evaluate(([x, z, lx, lz]) => {
+        const g = window.__pvGame; const p = g.match.player;
+        p.body.x = x; p.body.z = z; p.body.y = 0.05; p.body.vx = p.body.vz = 0; p.savePrev();
+        g.look(Math.atan2(-(lx - x), -(lz - z)), -0.06);
+        g.advance(0.05);
+      }, [x, z, lx, lz]);
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: `${out}/${name}-${w}x${h}.png` });
+    }
   }
   await ctx.close();
 }

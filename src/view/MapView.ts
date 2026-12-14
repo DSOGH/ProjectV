@@ -130,6 +130,10 @@ const PAINTERS: Record<string, Painter> = {
     g.fillStyle = 'rgba(20,20,20,0.85)';
     g.fillRect(0, n / 6, n, 3);
   },
+  lamp: (g, n) => {
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, n, n);
+  },
   trim: (g, n) => {
     g.fillStyle = '#e9e5df';
     g.fillRect(0, 0, n, n);
@@ -138,8 +142,8 @@ const PAINTERS: Record<string, Painter> = {
   },
 };
 
-const GROUP: Record<MatTag, string> = { floor: 'floor', wall: 'wall', crate: 'crate', stall: 'crate', metal: 'metal', roof: 'metal', low: 'low', trim: 'trim' };
-const TILE: Record<string, number> = { floor: 0.25, wall: 0.25, crate: 0.9, metal: 0.5, low: 0.5, trim: 1 };
+const GROUP: Record<MatTag, string> = { floor: 'floor', wall: 'wall', crate: 'crate', stall: 'crate', metal: 'metal', roof: 'metal', low: 'low', trim: 'trim', lamp: 'lamp' };
+const TILE: Record<string, number> = { floor: 0.25, wall: 0.25, crate: 0.9, metal: 0.5, low: 0.5, trim: 1, lamp: 1 };
 
 function matColor(mat: MatTag, s: Solid, theme: MapTheme, out: THREE.Color): THREE.Color {
   switch (mat) {
@@ -150,11 +154,50 @@ function matColor(mat: MatTag, s: Solid, theme: MapTheme, out: THREE.Color): THR
     case 'low': return out.setHex(0xa8a49c);
     case 'trim': return out.setHex(theme.accent);
     case 'roof': return out.setHex(0x4a525c);
+    case 'lamp': return out.setHex(0xfff0d0);
     case 'wall': {
       const cx = (s.minX + s.maxX) / 2;
       return out.setHex(cx < -12 ? theme.wallA : cx > 12 ? theme.wallB : 0x9a958e);
     }
   }
+}
+
+const aoHit = { t: 0, nx: 0, ny: 0, nz: 0, solid: null as Solid | null };
+const AO_R = 1.8;
+
+/**
+ * Baked ambient occlusion for one vertex, computed once at map build: short hemisphere rays
+ * darken creases (floor/wall corners, around boxes), and an upward ray darkens anything under
+ * a roof or overhang so interiors read as enclosed.
+ */
+function bakeAO(map: CompiledMap, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
+  const w = map.world;
+  const ox = x + nx * 0.03;
+  const oy = y + ny * 0.03;
+  const oz = z + nz * 0.03;
+  // tangent basis
+  let tx = 0, ty = 1, tz = 0;
+  if (ny !== 0) {
+    tx = 1;
+    ty = 0;
+  }
+  const bx = ny * tz - nz * ty;
+  const by = nz * tx - nx * tz;
+  const bz = nx * ty - ny * tx;
+  let occ = 0;
+  const dirs: Array<[number, number, number]> = [
+    [nx, ny, nz],
+    [nx * 0.6 + tx * 0.8, ny * 0.6 + ty * 0.8, nz * 0.6 + tz * 0.8],
+    [nx * 0.6 - tx * 0.8, ny * 0.6 - ty * 0.8, nz * 0.6 - tz * 0.8],
+    [nx * 0.6 + bx * 0.8, ny * 0.6 + by * 0.8, nz * 0.6 + bz * 0.8],
+    [nx * 0.6 - bx * 0.8, ny * 0.6 - by * 0.8, nz * 0.6 - bz * 0.8],
+  ];
+  for (const d of dirs) {
+    if (w.raycast(ox, oy, oz, d[0], d[1], d[2], AO_R, aoHit, false)) occ += 1 - aoHit.t / AO_R;
+  }
+  let ao = 1 - (occ / dirs.length) * 0.85;
+  if (ny >= 0 && w.raycast(ox, oy + 0.05, oz, 0, 1, 0, 16, aoHit, false)) ao *= 0.62;
+  return Math.max(0.18, ao);
 }
 
 export interface MapMeshes {
@@ -189,27 +232,46 @@ export function buildMapMesh(map: CompiledMap, theme: MapTheme): MapMeshes {
     ];
     for (const [nx, ny, nz, q] of faces) {
       if (s.mat === 'floor' && ny === 0) continue;
+      const shade = ny === 1 ? 1 : nx !== 0 ? 0.86 : 0.8;
+      // Subdivide large faces (~2 m) so the baked AO has enough vertices to show.
+      const ax = q[1][0] - q[0][0], ay = q[1][1] - q[0][1], az = q[1][2] - q[0][2];
+      const bx = q[3][0] - q[0][0], by = q[3][1] - q[0][1], bz = q[3][2] - q[0][2];
+      const lu = Math.hypot(ax, ay, az);
+      const lv = Math.hypot(bx, by, bz);
+      const lamp = key === 'lamp';
+      const nu = lamp ? 1 : Math.min(28, Math.max(1, Math.ceil(lu / 2)));
+      const nv = lamp ? 1 : Math.min(28, Math.max(1, Math.ceil(lv / 2)));
       const base = B.pos.length / 3;
-      const shade = ny === 1 ? 1 : nx !== 0 ? 0.84 : 0.76;
-      for (const v of q) {
-        B.pos.push(v[0], v[1], v[2]);
-        B.nor.push(nx, ny, nz);
-        let u: number;
-        let w: number;
-        if (key === 'crate') {
-          // one crate panel per face
-          u = ny !== 0 ? (v[0] - x0) / Math.max(0.5, x1 - x0) : nx !== 0 ? (v[2] - z0) / Math.max(0.5, z1 - z0) : (v[0] - x0) / Math.max(0.5, x1 - x0);
-          w = ny !== 0 ? (v[2] - z0) / Math.max(0.5, z1 - z0) : (v[1] - y0) / Math.max(0.5, y1 - y0);
-          u *= Math.max(1, Math.round((ny !== 0 || nz !== 0 ? x1 - x0 : z1 - z0) / 2));
-        } else {
-          u = (ny !== 0 ? v[0] : nx !== 0 ? v[2] : v[0]) * tile;
-          w = (ny !== 0 ? v[2] : v[1]) * tile;
+      for (let j = 0; j <= nv; j++) {
+        for (let i = 0; i <= nu; i++) {
+          const fu = i / nu;
+          const fv = j / nv;
+          const vx = q[0][0] + ax * fu + bx * fv;
+          const vy = q[0][1] + ay * fu + by * fv;
+          const vz = q[0][2] + az * fu + bz * fv;
+          B.pos.push(vx, vy, vz);
+          B.nor.push(nx, ny, nz);
+          let u: number;
+          let w: number;
+          if (key === 'crate') {
+            u = ny !== 0 ? (vx - x0) / Math.max(0.5, x1 - x0) : nx !== 0 ? (vz - z0) / Math.max(0.5, z1 - z0) : (vx - x0) / Math.max(0.5, x1 - x0);
+            w = ny !== 0 ? (vz - z0) / Math.max(0.5, z1 - z0) : (vy - y0) / Math.max(0.5, y1 - y0);
+            u *= Math.max(1, Math.round((ny !== 0 || nz !== 0 ? x1 - x0 : z1 - z0) / 2));
+          } else {
+            u = (ny !== 0 ? vx : nx !== 0 ? vz : vx) * tile;
+            w = (ny !== 0 ? vz : vy) * tile;
+          }
+          B.uv.push(u, w);
+          const ao = lamp ? 1 : bakeAO(map, vx, vy, vz, nx, ny, nz);
+          B.col.push(r * shade * ao, g * shade * ao, b * shade * ao);
         }
-        B.uv.push(u, w);
-        const ao = ny === 0 ? 0.62 + 0.38 * Math.min(1, (v[1] - y0 + (y0 > 0.1 ? 1 : 0)) / 2.2) : 1;
-        B.col.push(r * shade * ao, g * shade * ao, b * shade * ao);
       }
-      B.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      for (let j = 0; j < nv; j++) {
+        for (let i = 0; i < nu; i++) {
+          const k = base + j * (nu + 1) + i;
+          B.idx.push(k, k + 1, k + nu + 2, k, k + nu + 2, k + nu + 1);
+        }
+      }
     }
   }
   const group = new THREE.Group();
@@ -223,14 +285,14 @@ export function buildMapMesh(map: CompiledMap, theme: MapTheme): MapMeshes {
     geo.setIndex(B.idx);
     geo.computeBoundingSphere();
     const tex = canvasTexture(256, PAINTERS[key]);
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = key === 'lamp' ? new THREE.MeshBasicMaterial({ color: 0xfff2d6, toneMapped: false }) : new THREE.MeshStandardMaterial({
       vertexColors: true, map: tex, side: THREE.DoubleSide,
       roughness: key === 'metal' ? 0.45 : key === 'trim' ? 0.4 : 0.9,
       metalness: key === 'metal' ? 0.55 : 0.02,
       emissive: key === 'trim' ? theme.accent : 0x000000, emissiveIntensity: key === 'trim' ? 0.35 : 0,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.castShadow = key !== 'floor';
+    mesh.castShadow = key !== 'floor' && key !== 'lamp';
     mesh.receiveShadow = true;
     group.add(mesh);
     owned.push(geo, tex, mat);

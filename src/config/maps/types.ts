@@ -1,7 +1,7 @@
 // Map data format. Maps are authored as an ASCII grid (2 m cells) plus explicit extra boxes,
 // stairs, sites, callouts, doors and bot strategy points. `compileMap` turns this into boxes.
 
-export type MatTag = 'floor' | 'wall' | 'crate' | 'metal' | 'low' | 'trim' | 'roof' | 'stall';
+export type MatTag = 'floor' | 'wall' | 'crate' | 'metal' | 'low' | 'trim' | 'roof' | 'stall' | 'lamp';
 export type SiteId = 'A' | 'B' | 'C';
 export type P3 = readonly [number, number, number];
 
@@ -139,10 +139,15 @@ export interface MapDef {
 export const GRID_LEGEND: Record<string, { h: number; mat: MatTag; pen: boolean }> = {
   '#': { h: 6, mat: 'wall', pen: false },
   w: { h: 6, mat: 'wall', pen: true },
-  x: { h: 1.1, mat: 'crate', pen: true },
+  /** Crouch-peek height. */
+  x: { h: 1.0, mat: 'crate', pen: true },
+  /** Full cover. */
   X: { h: 2.2, mat: 'crate', pen: true },
   B: { h: 3.2, mat: 'metal', pen: false },
-  h: { h: 1.1, mat: 'low', pen: true },
+  /** Head-glitch height. */
+  h: { h: 1.4, mat: 'low', pen: true },
+  /** Raised walkable platform (loading dock). */
+  P: { h: 1.2, mat: 'metal', pen: false },
   m: { h: 1.0, mat: 'stall', pen: true },
   q: { h: 2.3, mat: 'wall', pen: false },
 };

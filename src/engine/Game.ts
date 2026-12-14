@@ -19,6 +19,8 @@ import { Minimap } from '../view/Minimap';
 const CORAL = 0xff5a4e;
 const TEAL = 0x2ec4b6;
 const STEP = 1 / 60;
+/** Half-size (m) of the sun's shadow box around the viewer. */
+const SHADOW_HALF = 26;
 
 export interface GameOptions {
   map: MapDef;
@@ -67,6 +69,7 @@ export class Game {
   private vmCamera: THREE.PerspectiveCamera;
   private cache = new AssetCache();
   private sun: THREE.DirectionalLight;
+  private shadowSize = 2048;
   private actorViews: ActorView[] = [];
   private vmRoot = new THREE.Group();
   private vmGun: GunRig | null = null;
@@ -144,36 +147,58 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.autoClear = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.className = 'game-canvas';
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 600);
     this.camera.rotation.order = 'YXZ';
     this.vmCamera = new THREE.PerspectiveCamera(68, 1, 0.01, 10);
-    this.scene.fog = new THREE.Fog(theme.fog, 60, 220);
+    // Light distance fog tinted like the sky's horizon.
+    this.scene.fog = new THREE.Fog(new THREE.Color(theme.skyBottom).lerp(new THREE.Color(theme.fog), 0.5), 45, 190);
 
-    // Lights
-    this.scene.add(new THREE.HemisphereLight(0xe4ecff, theme.ambient, 2.1));
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.45));
-    this.sun = new THREE.DirectionalLight(theme.sunColor, 2.6);
+    // Lighting rig: warm low sun (tight, texel-snapped shadow box that follows the viewer),
+    // sky/ground hemisphere fill, a cool bounce from the opposite side, small ambient floor.
+    this.scene.add(new THREE.HemisphereLight(0xc4d6ff, 0x7a6048, 1.8));
+    this.scene.add(new THREE.AmbientLight(0xfff4ea, 0.3));
     const sd = theme.sun;
+    const cool = new THREE.DirectionalLight(0x8fb4ff, 0.55);
+    cool.position.set(-sd[0] * 50, 30, -sd[2] * 50);
+    this.scene.add(cool);
+    this.sun = new THREE.DirectionalLight(theme.sunColor, 3.4);
     this.sun.position.set(sd[0] * 60, sd[1] * 60, sd[2] * 60);
     this.sun.castShadow = s.shadows;
-    this.sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+    this.shadowSize = mobile ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(this.shadowSize, this.shadowSize);
     const sc = this.sun.shadow.camera;
-    sc.left = -40;
-    sc.right = 40;
-    sc.top = 40;
-    sc.bottom = -40;
-    sc.near = 1;
-    sc.far = 160;
-    this.sun.shadow.bias = -0.0008;
+    sc.left = -SHADOW_HALF;
+    sc.right = SHADOW_HALF;
+    sc.top = SHADOW_HALF;
+    sc.bottom = -SHADOW_HALF;
+    sc.near = 5;
+    sc.far = 130;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target);
-    this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
-    const vmSun = new THREE.DirectionalLight(0xffffff, 1.2);
-    vmSun.position.set(1, 2, 1);
-    this.vmScene.add(vmSun);
+    // Practical lights inside the hall and tunnel (desktop only; mobile keeps the emissive strips).
+    if (!mobile) {
+      for (const pl of [[28, 3.3, -14], [28, 3.3, -2], [-4, 3.0, -38]] as const) {
+        const l = new THREE.PointLight(0xffd6a0, 30, 18, 1.5);
+        l.position.set(pl[0], pl[1], pl[2]);
+        this.scene.add(l);
+      }
+    }
+
+    // The viewmodel has its own studio rig so hands and guns always read well.
+    this.vmScene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3028, 1.6));
+    const vmKey = new THREE.DirectionalLight(0xfff0dc, 2.4);
+    vmKey.position.set(1.2, 2, 1.5);
+    const vmRim = new THREE.DirectionalLight(0x7fb8ff, 1.6);
+    vmRim.position.set(-1.5, 0.6, -1);
+    const vmFill = new THREE.AmbientLight(0xffffff, 0.35);
+    this.vmScene.add(vmKey, vmRim, vmFill);
 
     // Map
     const mapMesh = buildMapMesh(this.match.map, theme);
@@ -923,9 +948,13 @@ export class Game {
     }
     audio.setListener(vx, vy, vz, yaw);
     // Shadow camera follows the viewer.
-    const sd = this.match.opts.map.theme.sun;
-    this.sun.position.set(vx + sd[0] * 60, sd[1] * 60, vz + sd[2] * 60);
-    this.sun.target.position.set(vx, 0, vz);
+    // Snap the shadow box to its texel grid so shadows don't shimmer while moving.
+    const sdir = this.match.opts.map.theme.sun;
+    const texel = (SHADOW_HALF * 2) / this.shadowSize;
+    const fx = Math.round((vx - sdir[0] * 6) / texel) * texel;
+    const fz = Math.round((vz - sdir[2] * 6) / texel) * texel;
+    this.sun.position.set(fx + sdir[0] * 60, sdir[1] * 60, fz + sdir[2] * 60);
+    this.sun.target.position.set(fx, 0, fz);
 
     // Viewmodel
     const wid = viewer.weapon.def.id;
