@@ -1,6 +1,7 @@
 import type { Difficulty } from '../config/bots';
 import type { MatchMode } from '../config/timings';
 import { createStore } from './store';
+import { DEFAULT_CROSSHAIR, cloneCrosshair, sanitizeCrosshair, type CrosshairCfg } from './crosshair';
 
 export interface Settings {
   sensX: number;
@@ -20,7 +21,7 @@ export interface Settings {
   difficulty: Difficulty;
   infiniteCredits: boolean;
   infiniteAmmo: boolean;
-  crosshairColor: string;
+  crosshair: CrosshairCfg;
   playerName: string;
 }
 
@@ -28,7 +29,7 @@ const DEFAULTS: Settings = {
   sensX: 1, sensY: 1, adsMult: 0.8, touch: 'auto', buttonScale: 1, touchSens: 1, aimAssist: true, leftHanded: false,
   renderScale: 1, shadows: true, showFps: false, masterVol: 0.8, sfxVol: 0.9,
   mode: 'swiftplay', difficulty: 'medium', infiniteCredits: false, infiniteAmmo: false,
-  crosshairColor: '#2EC4B6', playerName: 'You',
+  crosshair: cloneCrosshair(DEFAULT_CROSSHAIR), playerName: 'You',
 };
 
 const KEY = 'pvm.settings.v1';
@@ -36,7 +37,12 @@ const KEY = 'pvm.settings.v1';
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Settings> & { crosshairColor?: string };
+      const crosshair = sanitizeCrosshair(parsed.crosshair, parsed.crosshairColor);
+      delete parsed.crosshairColor;
+      return { ...DEFAULTS, ...parsed, crosshair };
+    }
   } catch {
     /* storage unavailable: use defaults */
   }

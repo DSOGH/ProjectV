@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { appStore, type MenuTab } from '../../state/app';
 import { settingsStore, type Settings } from '../../state/settings';
+import { CrosshairBuilder } from '../settings/CrosshairBuilder';
 import { useStore } from '../../state/store';
 import { LobbyScene } from './Lobby';
 import { MAPS } from '../../config/maps';
@@ -189,8 +190,6 @@ function Toggle({ label, k }: { label: string; k: keyof Settings }) {
   );
 }
 
-const XHAIR_COLORS = ['#2EC4B6', '#7CFC5A', '#EFEBE4', '#FF5A4E', '#FFE45A'];
-
 export function SettingsPanel() {
   const s = useStore(settingsStore, (x) => x);
   return (
@@ -209,14 +208,7 @@ export function SettingsPanel() {
       <Toggle label="Touch aim assist" k="aimAssist" />
       <Toggle label="Left-handed" k="leftHanded" />
       <h3>Crosshair</h3>
-      <label className="row">
-        <span>Color</span>
-        <span className="swatches">
-          {XHAIR_COLORS.map((c) => (
-            <button key={c} className={`swatch ${s.crosshairColor === c ? 'on' : ''}`} style={{ background: c }} onClick={() => set('crosshairColor', c)} />
-          ))}
-        </span>
-      </label>
+      <CrosshairBuilder />
       <h3>Video</h3>
       <Slider label="Render scale" k="renderScale" min={0.5} max={1} step={0.05} />
       <Toggle label="Shadows" k="shadows" />

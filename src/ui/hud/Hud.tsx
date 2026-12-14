@@ -6,6 +6,8 @@ import { useStore } from '../../state/store';
 import { weaponIcons } from '../../view/Icons';
 import { BuyMenu } from '../buy/BuyMenu';
 import { TouchControls } from './TouchControls';
+import { CrosshairView } from '../components/CrosshairView';
+import { CombatReport, DamageIndicators, DeathRecapView, FeedRow, KillBannerView } from './Feedback';
 
 const fmt = (t: number) => {
   const s = Math.max(0, Math.ceil(t));
@@ -56,20 +58,13 @@ export function Hud({ game }: { game: Game }) {
       </div>
 
       <div className="feed">
-        {h.feed.map((f) => (
-          <div key={f.id} className="feed-row">
-            <span className={f.killerTeam === mine ? 'us' : f.killerTeam < 0 ? '' : 'them'}>{f.killer}</span>
-            <span className="w">{f.weapon}{f.headshot ? ' ◉' : ''}</span>
-            <span className={f.victimTeam === mine ? 'us' : 'them'}>{f.victim}</span>
-          </div>
-        ))}
+        {h.feed.map((f) => <FeedRow key={f.id} f={f} mine={mine} icons={icons} />)}
       </div>
       {showFps && <div className="fps">{h.fps} FPS</div>}
 
       {h.alive && h.zoom === 0 && <Crosshair h={h} />}
-      {h.damageDir && performance.now() - h.damageDir.key < 900 && (
-        <div className="dmg-dir" style={{ transform: `translate(-50%,-50%) rotate(${-h.damageDir.angle}rad)` }} />
-      )}
+      {h.alive && <DamageIndicators dirs={h.damageDirs} />}
+      {h.alive && h.killBanner && <KillBannerView b={h.killBanner} />}
       {h.centerMsg && <div className="center-msg">{h.centerMsg}</div>}
       {h.progress > 0 && (
         <div className="progress cut-sm">
@@ -77,7 +72,12 @@ export function Hud({ game }: { game: Game }) {
           <div className="bar"><i style={{ width: `${h.progress * 100}%` }} />{h.progressLabel === 'DEFUSING' && <b className="checkpoint" />}</div>
         </div>
       )}
-      {!h.alive && h.spectating && <div className="spectate">SPECTATING <b>{h.spectating}</b></div>}
+      {!h.alive && h.spectating && (
+        <button className={`spectate ${h.spectatingRole}`} onClick={() => game.nextSpectate()}>
+          {h.spectatingRole === 'killer' ? 'YOUR KILLER' : 'SPECTATING'} <b>{h.spectating}</b>
+          <small>{touch ? 'TAP' : 'CLICK'} · NEXT TEAMMATE</small>
+        </button>
+      )}
 
       <div className="vitals">
         <div className="vrow">
@@ -118,7 +118,7 @@ export function Hud({ game }: { game: Game }) {
           <div className="subs">{h.banner.sub.map((b) => <span key={b}>{b}</span>)}</div>
         </div>
       )}
-      {(h.banner || (!h.alive && h.phase !== 'BUY')) && h.report.some((r) => r.dealt > 0 || r.taken > 0) && <CombatReport h={h} />}
+      {h.banner ? <CombatReport rows={h.report} /> : !h.alive && h.death && h.phase !== 'BUY' && <DeathRecapView d={h.death} icons={icons} />}
       {(h.scoreOpen || h.matchOver) && <Scoreboard h={h} />}
       {h.buyOpen && <BuyMenu game={game} />}
       {touch && !h.matchOver && !h.buyOpen && <TouchControls game={game} h={h} />}
@@ -145,22 +145,13 @@ export function Hud({ game }: { game: Game }) {
   );
 }
 
-/** Crosshair whose gap shows the real firing error (tan(spread) mapped through the camera FOV). */
+/** Player crosshair: the configured profile, with gaps driven by the real movement / firing error. */
 function Crosshair({ h }: { h: HudState }) {
-  const color = useStore(settingsStore, (s) => s.crosshairColor);
-  const halfH = window.innerHeight / 2;
-  const px = (Math.tan((h.spread * Math.PI) / 180) / Math.tan((h.fov * Math.PI) / 360)) * halfH;
-  const gap = Math.min(60, 3 + px);
-  const hit = performance.now() - h.hitMarker < 160;
-  const line = { background: color } as Record<string, string>;
+  const cfg = useStore(settingsStore, (s) => s.crosshair);
+  const hit = performance.now() - h.hitMarker < 180;
   return (
     <div className="xhair">
-      <i className="xl" style={{ ...line, transform: `translate(${-gap - 7}px,-1px)` }} />
-      <i className="xl" style={{ ...line, transform: `translate(${gap}px,-1px)` }} />
-      <i className="xv" style={{ ...line, transform: `translate(-1px,${-gap - 7}px)` }} />
-      <i className="xv" style={{ ...line, transform: `translate(-1px,${gap}px)` }} />
-      <i className="xd" style={line} />
-      {hit && <div className="hitmark" />}
+      <CrosshairView cfg={cfg} moveDeg={h.moveSpread} fireDeg={h.fireSpread} fov={h.fov} halfH={window.innerHeight / 2} hit={hit} headHit={h.hitHead} />
     </div>
   );
 }
@@ -186,24 +177,6 @@ function Scoreboard({ h }: { h: HudState }) {
           </tbody>
         </table>
       ))}
-    </div>
-  );
-}
-
-function CombatReport({ h }: { h: HudState }) {
-  return (
-    <div className="report cut-sm">
-      <h4>Combat report</h4>
-      <table>
-        <thead>
-          <tr><th>Enemy</th><th>Dealt</th><th>H/B/L</th><th>Taken</th><th>H/B/L</th></tr>
-        </thead>
-        <tbody>
-          {h.report.filter((r) => r.dealt > 0 || r.taken > 0).map((r) => (
-            <tr key={r.name}><td>{r.name}</td><td>{r.dealt}</td><td>{r.dealtHits}</td><td>{r.taken}</td><td>{r.takenHits}</td></tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

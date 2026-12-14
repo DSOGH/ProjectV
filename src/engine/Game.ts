@@ -7,9 +7,11 @@ import { InputState, attachDesktop } from '../input/Input';
 import { Match, type BuyItem, type MatchEvent } from '../sim/Match';
 import type { Actor } from '../sim/Actor';
 import { calloutAt } from '../sim/MapCompile';
-import { computeSpread } from '../sim/Spread';
+import { spreadParts, type SpreadParts } from '../sim/Spread';
+import { landingFactor } from '../sim/Movement';
 import { DEG } from '../sim/math';
-import { hudStore, initialHud, type HudState, type KillFeedEntry, type ReportRow, type ScoreRow } from '../state/app';
+import { hudStore, initialHud, type DamageIndicator, type DeathRecap, type HudState, type KillFeedEntry, type ReportRow, type ScoreRow, type ZoneHits } from '../state/app';
+import type { HitTally } from '../sim/Actor';
 import { settingsStore, isTouchMode } from '../state/settings';
 import { AssetCache, buildActorModel, buildArms, buildGun, poseActor, type ActorModel, type ArmsRig, type GunRig } from '../view/Models';
 import { aimAngles } from '../sim/Weapons';
@@ -33,7 +35,14 @@ interface ActorView {
   gun: GunRig | null;
   phase: number;
   deathT: number;
+  /** Per-actor copy of the shared body material so a hit flash only tints this operator. */
+  mat: THREE.MeshStandardMaterial | null;
+  hitT: number;
 }
+
+const zoneHits = (t: HitTally | undefined): ZoneHits => ({ h: t?.head ?? 0, b: t?.body ?? 0, l: t?.leg ?? 0 });
+const DMG_DIR_LIFE = 1.4;
+const SPECTATE_KILLER_TIME = 3;
 
 interface Fx {
   obj: THREE.Object3D;
@@ -106,7 +115,15 @@ export class Game {
   private kick = 0;
   private meleeAnim = 0;
   private hitMarker = 0;
-  private damageDir: HudState['damageDir'] = null;
+  private hitHead = false;
+  private dmgSrc: Array<{ attacker: number; x: number; z: number; t: number; key: number }> = [];
+  private killBanner: HudState['killBanner'] = null;
+  private killBannerT = 0;
+  private deathInfo: { killer: number; weapon: WeaponId | 'detonation'; headshot: boolean; wallbang: boolean } | null = null;
+  private specIdx = 0;
+  private specManual = false;
+  private prevDeadFire = false;
+  private readonly partsTmp: SpreadParts = { base: 0, move: 0, fire: 0, air: 0, mult: 1 };
   private flash = 0;
   private feed: KillFeedEntry[] = [];
   private feedId = 0;
@@ -270,7 +287,9 @@ export class Game {
       const model = buildActorModel(this.cache, side);
       model.root.visible = a !== this.match.player;
       this.scene.add(model.root);
-      this.actorViews.push({ model, side, gunId: null, gun: null, phase: Math.random() * 6, deathT: 0 });
+      const view: ActorView = { model, side, gunId: null, gun: null, phase: Math.random() * 6, deathT: 0, mat: null, hitT: 0 };
+      this.attachFlashMaterial(view);
+      this.actorViews.push(view);
     }
 
     // Viewmodel: gloved hands holding the weapon
@@ -381,7 +400,7 @@ export class Game {
     document.removeEventListener('visibilitychange', this.onVisibility);
     audio.close();
     for (const d of this.disposables) d.dispose();
-    for (const v of this.actorViews) v.model.root.traverse(() => undefined);
+    for (const v of this.actorViews) v.mat?.dispose();
     this.cache.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -463,6 +482,9 @@ export class Game {
       if (inp.slot) a.slot = inp.slot;
       if (inp.interact) a.interact = true;
     }
+    const deadFire = !p.alive && (inp.mouseFire || inp.touchFire);
+    if (deadFire && !this.prevDeadFire && !blocked) this.nextSpectate();
+    this.prevDeadFire = deadFire;
     inp.clearEdges();
     void dt;
   }
@@ -599,21 +621,37 @@ export class Game {
           this.puff(e.x, e.y, e.z, 0xff4040, 0.35);
           if (e.attacker === p.id) {
             this.hitMarker = performance.now();
+            this.hitHead = e.zone === 'head';
             audio.hit(e.zone === 'head', e.killed);
           }
+          if (e.victim !== p.id) this.actorViews[e.victim].hitT = 1;
           if (e.victim === p.id) {
             audio.hurt();
             const a = m.actors[e.attacker];
-            const ang = Math.atan2(-(a.body.x - p.body.x), -(a.body.z - p.body.z)) - this.playerYaw;
-            this.damageDir = { angle: ang, key: performance.now() };
+            const prev = this.dmgSrc.findIndex((d) => d.attacker === a.id);
+            if (prev >= 0) this.dmgSrc.splice(prev, 1);
+            this.dmgSrc.push({ attacker: a.id, x: a.body.x, z: a.body.z, t: performance.now(), key: performance.now() + a.id });
+            if (this.dmgSrc.length > 4) this.dmgSrc.shift();
             this.shake = Math.max(this.shake, 0.15);
           }
           break;
         case 'kill': {
           const killer = e.killer >= 0 ? m.actors[e.killer] : null;
           const victim = m.actors[e.victim];
-          this.feed = [{ id: this.feedId++, killer: killer?.name ?? 'Core', victim: victim.name, killerTeam: killer?.team ?? -1, victimTeam: victim.team, weapon: e.weapon === 'detonation' ? 'Detonation' : WEAPONS[e.weapon].name, headshot: e.headshot }, ...this.feed].slice(0, 5);
-          if (e.killer === p.id) audio.kill(e.killerRoundKills);
+          const weaponName = e.weapon === 'detonation' ? 'Detonation' : WEAPONS[e.weapon].name;
+          this.feed = [{ id: this.feedId++, killer: killer?.name ?? 'Core', victim: victim.name, killerTeam: killer?.team ?? -1, victimTeam: victim.team, weapon: weaponName, weaponId: e.weapon, headshot: e.headshot, wallbang: e.wallbang }, ...this.feed].slice(0, 5);
+          if (e.killer === p.id && victim.team !== p.team) {
+            const count = Math.max(1, Math.min(5, e.killerRoundKills));
+            audio.kill(count, e.headshot);
+            this.killBanner = { count, headshot: e.headshot, victim: victim.name, key: performance.now() };
+            this.killBannerT = 1.9;
+          }
+          if (e.victim === p.id) {
+            this.deathInfo = { killer: e.killer, weapon: e.weapon, headshot: e.headshot, wallbang: e.wallbang };
+            this.specManual = false;
+            this.specIdx = 0;
+            this.dmgSrc.length = 0;
+          }
           this.actorViews[e.victim].deathT = 0.001;
           break;
         }
@@ -623,7 +661,7 @@ export class Game {
           break;
         case 'footstep':
           if (e.actor === p.id) audio.footstep(null, e.surface === 'metal');
-          else audio.footstep([e.x, e.y, e.z], e.surface === 'metal');
+          else audio.footstep([e.x, e.y, e.z], e.surface === 'metal', MOVE.footstepRange);
           break;
         case 'land':
           if (e.actor === p.id) audio.footstep(null, false);
@@ -696,6 +734,10 @@ export class Game {
           if (e.ev.type === 'roundStart') {
             this.feed = [];
             this.banner = null;
+            this.deathInfo = null;
+            this.killBanner = null;
+            this.dmgSrc.length = 0;
+            this.specManual = false;
             this.center(e.ev.overtime ? 'OVERTIME' : `ROUND ${e.ev.round}`);
             this.recolorTeams();
           } else if (e.ev.type === 'halftime') this.center('SWITCHING SIDES');
@@ -721,6 +763,28 @@ export class Game {
     this.centerT = 2.2;
   }
 
+  /** Gives one operator its own clone of the shared body material (for the hit flash). */
+  private attachFlashMaterial(v: ActorView): void {
+    v.mat?.dispose();
+    const shared = this.cache.vc;
+    const mat = shared.clone();
+    v.mat = mat;
+    v.hitT = 0;
+    v.model.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.material === shared) mesh.material = mat;
+    });
+  }
+
+  /** While dead: next living teammate (click / tap). */
+  nextSpectate(): void {
+    const p = this.match.player as Actor;
+    if (p.alive) return;
+    this.specManual = true;
+    this.specIdx++;
+    audio.ui('click');
+  }
+
   /** Sides swap at halftime: rebuild operators in the other colourway. */
   private recolorTeams(): void {
     const m = this.match;
@@ -734,6 +798,7 @@ export class Game {
       v.side = side;
       v.gunId = null;
       v.gun = null;
+      this.attachFlashMaterial(v);
       this.scene.add(v.model.root);
     }
   }
@@ -803,22 +868,45 @@ export class Game {
 
   // ------------------------------------------------------------ view
 
+  /** Camera target: yourself, then your killer for a few seconds, then living teammates (cycle with fire / tap). */
   private spectateTarget(): Actor {
     const m = this.match;
     const p = m.player as Actor;
     if (p.alive) return p;
-    return m.actors.find((a) => a.team === p.team && a.alive) ?? p;
+    const killer = p.killedBy >= 0 ? m.actors[p.killedBy] : null;
+    if (!this.specManual && killer && killer.alive && killer.team !== p.team && m.time - p.deathTime < SPECTATE_KILLER_TIME) return killer;
+    let n = 0;
+    for (const a of m.actors) if (a.team === p.team && a.alive) n++;
+    if (n === 0) return killer && killer.alive ? killer : p;
+    let i = this.specIdx % n;
+    for (const a of m.actors) {
+      if (a.team !== p.team || !a.alive) continue;
+      if (i-- === 0) return a;
+    }
+    return p;
   }
 
   private updateView(dt: number, alpha: number): void {
     const m = this.match;
     const p = m.player as Actor;
     const tnow = performance.now() / 1000;
+    const watched = this.spectateTarget();
     // Actors
     for (const a of m.actors) {
       const v = this.actorViews[a.id];
       const r = v.model.root;
       if (a === p) continue;
+      if (v.mat) {
+        // Hit flash: a short warm emissive pulse on the operator that was hit.
+        const k = v.hitT > 0 ? v.hitT * v.hitT : 0;
+        v.mat.emissive.setRGB(1.6 * k, 0.45 * k, 0.35 * k);
+        if (v.hitT > 0) v.hitT = Math.max(0, v.hitT - dt * 8);
+      }
+      if (a === watched) {
+        // First-person spectating: never draw the body the camera sits in.
+        r.visible = false;
+        continue;
+      }
       if (!a.alive && v.deathT === 0) {
         r.visible = false;
         continue;
@@ -912,6 +1000,10 @@ export class Game {
     this.flash = Math.max(0, this.flash - dt * 1.2);
     this.meleeAnim = Math.max(0, this.meleeAnim - dt * 3);
     this.equipAnim = Math.min(1, this.equipAnim + dt / Math.max(0.2, p.weapon.def.equipTime));
+    if (this.killBannerT > 0) {
+      this.killBannerT -= dt;
+      if (this.killBannerT <= 0) this.killBanner = null;
+    }
     if (this.bannerT > 0) {
       this.bannerT -= dt;
       if (this.bannerT <= 0) this.banner = null;
@@ -1063,10 +1155,38 @@ export class Game {
       const d = p.dealt.get(e.id);
       const t = p.taken.get(e.id);
       return {
-        name: e.name, dealt: d?.damage ?? 0, dealtHits: d ? `${d.head}/${d.body}/${d.leg}` : '0/0/0',
-        taken: t?.damage ?? 0, takenHits: t ? `${t.head}/${t.body}/${t.leg}` : '0/0/0',
+        id: e.id, name: e.name, dealt: Math.round(d?.damage ?? 0), dealtHits: zoneHits(d), taken: Math.round(t?.damage ?? 0), takenHits: zoneHits(t),
+        killed: !e.alive && e.killedBy === p.id, killedYou: !p.alive && p.killedBy === e.id,
       };
     });
+    let death: DeathRecap | null = null;
+    const di = this.deathInfo;
+    if (!p.alive && di) {
+      const k = di.killer >= 0 ? m.actors[di.killer] : null;
+      const d = k ? p.dealt.get(k.id) : undefined;
+      const t = k ? p.taken.get(k.id) : undefined;
+      death = {
+        killer: k ? k.name : 'Core detonation', killerTeam: k ? k.team : -1, weaponId: di.weapon,
+        weapon: di.weapon === 'detonation' ? 'Detonation' : WEAPONS[di.weapon].name, headshot: di.headshot, wallbang: di.wallbang,
+        killerHp: k && k.alive ? Math.ceil(k.health) : 0, killerShield: k && k.alive ? Math.ceil(k.shield) : 0,
+        dealt: Math.round(d?.damage ?? 0), dealtHits: zoneHits(d), taken: Math.round(t?.damage ?? 0), takenHits: zoneHits(t),
+      };
+    }
+    const nowMs = performance.now();
+    const damageDirs: DamageIndicator[] = [];
+    for (let i = this.dmgSrc.length - 1; i >= 0; i--) {
+      const d = this.dmgSrc[i];
+      const age = (nowMs - d.t) / 1000 / DMG_DIR_LIFE;
+      if (age >= 1 || !p.alive) {
+        this.dmgSrc.splice(i, 1);
+        continue;
+      }
+      // Live attacker position if they are still visible to us, otherwise where the shot came from.
+      const a = m.actors[d.attacker];
+      const sx = a.alive ? a.body.x : d.x;
+      const sz = a.alive ? a.body.z : d.z;
+      damageDirs.push({ angle: Math.atan2(-(sx - p.body.x), -(sz - p.body.z)) - this.playerYaw, age, key: d.key });
+    }
     let progress = 0;
     let progressLabel = '';
     if (m.charge.planting === p.id) {
@@ -1078,7 +1198,11 @@ export class Game {
     }
     const phase = m.rsm.phase;
     const sw = m.doors.switchNear(p.body.x, p.eyeY - 0.3, p.body.z);
-    const spread = computeSpread(w.def, { hSpeed: viewer.hSpeed, runSpeed: MOVE.run, airborne: !viewer.body.onGround, crouching: viewer.crouchT > 0.5, ads: viewer.ads, spray: viewer.spray });
+    const sp = spreadParts(w.def, { hSpeed: viewer.hSpeed, runSpeed: MOVE.run, airborne: !viewer.body.onGround, crouching: viewer.crouchT > 0.5, ads: viewer.ads, spray: viewer.spray, landing: landingFactor(viewer) }, this.partsTmp);
+    const moveSpread = (sp.move + sp.air) * sp.mult;
+    const fireSpread = (sp.base + sp.fire) * sp.mult;
+    const spread = moveSpread + fireSpread;
+    const killer = !p.alive && p.killedBy >= 0 ? m.actors[p.killedBy] : null;
     const st: HudState = {
       health: Math.max(0, Math.round(viewer.health)), shield: Math.round(viewer.shield), ammo: w.ammo, reserve: w.reserve,
       weaponName: w.def.name, weaponId: w.def.id, slot: viewer.slot, hasPrimary: !!p.weapons.primary,
@@ -1087,10 +1211,11 @@ export class Game {
       callout: calloutAt(m.opts.map, viewer.body.x, viewer.body.y, viewer.body.z), hasCharge: p.hasCharge,
       canPlant: m.canPlant(p), canDefuse: m.canDefuse(p), canSwitch: !!sw && m.doors.canUse(sw), progress, progressLabel,
       planted: phase === 'PLANTED', chargeTimer: m.chargeSim.timer, alive: p.alive, spectating: p.alive ? '' : viewer === p ? '' : viewer.name,
+      spectatingRole: p.alive || viewer === p ? '' : viewer === killer ? 'killer' : 'team',
       reloading: viewer.wState === 'reload' ? 1 - viewer.wTimer / Math.max(0.01, viewer.wDuration) : 0,
-      ads: viewer === p && p.ads, fov: this.camera.fov, zoom: viewer === p && w.def.category === 'sniper' ? p.zoom : 0, spread,
+      ads: viewer === p && p.ads, fov: this.camera.fov, zoom: viewer === p && w.def.category === 'sniper' ? p.zoom : 0, spread, moveSpread, fireSpread,
       buyOpen: this.buyOpen, scoreOpen: this.scoreOpen, paused: this.paused, banner: this.banner, feed: this.feed, rows, report,
-      hitMarker: this.hitMarker, damageDir: this.damageDir, fps: this.fps, matchOver: this.matchOver, flash: this.flash, centerMsg: this.centerMsg,
+      hitMarker: this.hitMarker, hitHead: this.hitHead, damageDirs, killBanner: this.killBanner, death, fps: this.fps, matchOver: this.matchOver, flash: this.flash, centerMsg: this.centerMsg,
     };
     hudStore.set(st);
   }

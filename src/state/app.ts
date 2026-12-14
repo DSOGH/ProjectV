@@ -14,7 +14,9 @@ export interface KillFeedEntry {
   killerTeam: number;
   victimTeam: number;
   weapon: string;
+  weaponId: WeaponId | 'detonation';
   headshot: boolean;
+  wallbang: boolean;
 }
 
 export interface ScoreRow {
@@ -31,12 +33,56 @@ export interface ScoreRow {
   isPlayer: boolean;
 }
 
+/** Hit counts by zone. */
+export interface ZoneHits {
+  h: number;
+  b: number;
+  l: number;
+}
+
 export interface ReportRow {
+  id: number;
   name: string;
   dealt: number;
-  dealtHits: string;
+  dealtHits: ZoneHits;
   taken: number;
-  takenHits: string;
+  takenHits: ZoneHits;
+  /** You killed this enemy this round. */
+  killed: boolean;
+  /** This enemy killed you this round. */
+  killedYou: boolean;
+}
+
+export interface DeathRecap {
+  killer: string;
+  /** -1 for the core detonation. */
+  killerTeam: number;
+  weaponId: WeaponId | 'detonation';
+  weapon: string;
+  headshot: boolean;
+  wallbang: boolean;
+  killerHp: number;
+  killerShield: number;
+  dealt: number;
+  dealtHits: ZoneHits;
+  taken: number;
+  takenHits: ZoneHits;
+}
+
+export interface KillBanner {
+  /** Kills by the player this round (1..5). */
+  count: number;
+  headshot: boolean;
+  victim: string;
+  key: number;
+}
+
+export interface DamageIndicator {
+  /** Radians, relative to the current view direction. */
+  angle: number;
+  /** 0 = fresh, 1 = fully faded. */
+  age: number;
+  key: number;
 }
 
 export interface HudState {
@@ -68,10 +114,16 @@ export interface HudState {
   chargeTimer: number;
   alive: boolean;
   spectating: string;
+  /** Who the camera follows while dead. */
+  spectatingRole: '' | 'killer' | 'team';
   reloading: number;
   ads: boolean;
   zoom: number;
   spread: number;
+  /** Movement / airborne part of the error (degrees, after stance multipliers). */
+  moveSpread: number;
+  /** Firing (spray) part of the error (degrees, after stance multipliers). */
+  fireSpread: number;
   fov: number;
   buyOpen: boolean;
   scoreOpen: boolean;
@@ -81,7 +133,10 @@ export interface HudState {
   rows: ScoreRow[];
   report: ReportRow[];
   hitMarker: number;
-  damageDir: { angle: number; key: number } | null;
+  hitHead: boolean;
+  damageDirs: DamageIndicator[];
+  killBanner: KillBanner | null;
+  death: DeathRecap | null;
   fps: number;
   matchOver: { won: boolean; score: string } | null;
   flash: number;
@@ -92,9 +147,9 @@ export const initialHud = (): HudState => ({
   health: 100, shield: 0, ammo: 0, reserve: 0, weaponName: '', weaponId: 'pike', slot: 'secondary', hasPrimary: false,
   credits: 800, phase: 'BUY', timer: 30, round: 1, scoreUs: 0, scoreThem: 0, side: 'atk', aliveUs: 5, aliveThem: 5,
   callout: '', hasCharge: false, canPlant: false, canDefuse: false, canSwitch: false, progress: 0, progressLabel: '',
-  planted: false, chargeTimer: 0, alive: true, spectating: '', reloading: 0, ads: false, zoom: 0, spread: 0, fov: 72,
+  planted: false, chargeTimer: 0, alive: true, spectating: '', spectatingRole: '', reloading: 0, ads: false, zoom: 0, spread: 0, moveSpread: 0, fireSpread: 0, fov: 72,
   buyOpen: false, scoreOpen: false, paused: false, banner: null, feed: [], rows: [], report: [], hitMarker: 0,
-  damageDir: null, fps: 0, matchOver: null, flash: 0, centerMsg: '',
+  hitHead: false, damageDirs: [], killBanner: null, death: null, fps: 0, matchOver: null, flash: 0, centerMsg: '',
 });
 
 export const hudStore = createStore<HudState>(initialHud());
