@@ -85,8 +85,11 @@ export class AudioEngine {
     this.voices = [];
   }
 
-  /** Output node for a sound: spatial if a position is given. */
-  private out(pos: [number, number, number] | null, gain: number, dur: number): GainNode | null {
+  /**
+   * Output node for a sound: spatial if a position is given. With `range`, the sound uses a
+   * linear falloff that reaches silence exactly at `range` metres (used for footsteps).
+   */
+  private out(pos: [number, number, number] | null, gain: number, dur: number, range = 0): GainNode | null {
     const ctx = this.ctx;
     if (!ctx) return null;
     const now = ctx.currentTime;
@@ -100,10 +103,17 @@ export class AudioEngine {
     if (pos) {
       const p = ctx.createPanner();
       p.panningModel = this.hrtf ? 'HRTF' : 'equalpower';
-      p.distanceModel = 'inverse';
-      p.refDistance = 3;
-      p.maxDistance = 120;
-      p.rolloffFactor = 1.1;
+      if (range > 0) {
+        p.distanceModel = 'linear';
+        p.refDistance = 2;
+        p.maxDistance = range;
+        p.rolloffFactor = 1;
+      } else {
+        p.distanceModel = 'inverse';
+        p.refDistance = 3;
+        p.maxDistance = 120;
+        p.rolloffFactor = 1.1;
+      }
       if (p.positionX) {
         p.positionX.value = pos[0];
         p.positionY.value = pos[1];
@@ -185,8 +195,9 @@ export class AudioEngine {
     }
   }
 
-  footstep(pos: [number, number, number] | null, metal: boolean): void {
-    const g = this.out(pos, pos ? 0.8 : 0.25, 0.15);
+  /** Running footstep; spatial steps fade to silence at `range` metres. */
+  footstep(pos: [number, number, number] | null, metal: boolean, range = 30): void {
+    const g = this.out(pos, pos ? 1.1 : 0.25, 0.15, range);
     if (!g) return;
     const t = (this.ctx as AudioContext).currentTime;
     this.noise(g, t, 0.07, 'bandpass', metal ? 2600 : 700, metal ? 3 : 1.2, 0.8);
@@ -199,13 +210,24 @@ export class AudioEngine {
     this.noise(g, (this.ctx as AudioContext).currentTime, 0.05, 'highpass', 3000, 0.8, 0.6);
   }
 
+  /**
+   * Hit confirmation. Headshot: a bright, ringing two-partial "tink" with a hard transient.
+   * Body: a short, muffled padded thud. A kill adds a rising confirm chirp.
+   */
   hit(head: boolean, kill: boolean): void {
-    const g = this.out(null, 0.5, 0.3);
+    const g = this.out(null, 0.55, 0.45);
     if (!g) return;
     const t = (this.ctx as AudioContext).currentTime;
-    if (head) this.tone(g, t, 0.18, 'sine', 1900, 1700, 0.5);
-    else this.tone(g, t, 0.06, 'square', 600, 400, 0.15);
-    if (kill) this.tone(g, t + 0.03, 0.25, 'triangle', 880, 1320, 0.35);
+    if (head) {
+      this.noise(g, t, 0.025, 'highpass', 6000, 0.7, 0.7);
+      this.tone(g, t, 0.22, 'sine', 2730, 2650, 0.42);
+      this.tone(g, t, 0.16, 'sine', 4120, 4010, 0.18);
+      this.tone(g, t + 0.004, 0.09, 'triangle', 1365, 1300, 0.2);
+    } else {
+      this.noise(g, t, 0.06, 'lowpass', 900, 0.9, 0.7, 300);
+      this.tone(g, t, 0.07, 'sine', 210, 120, 0.45);
+    }
+    if (kill) this.tone(g, t + 0.05, 0.22, 'triangle', head ? 1180 : 880, head ? 1770 : 1320, 0.3);
   }
 
   hurt(): void {
@@ -275,13 +297,25 @@ export class AudioEngine {
     }
   }
 
-  kill(count: number): void {
-    const g = this.out(null, 0.4, 0.5);
+  /**
+   * Kill sting that escalates with kills this round (1..5): each kill raises the root by a
+   * whole tone and adds one more note to a rising arpeggio; the fifth resolves on a chord.
+   */
+  kill(count: number, headshot = false): void {
+    const n = Math.max(1, Math.min(5, count));
+    const g = this.out(null, 0.42, 0.25 + n * 0.07 + 0.5);
     if (!g) return;
-    const t = (this.ctx as AudioContext).currentTime;
-    const base = 520 * Math.pow(1.12, Math.min(5, count) - 1);
-    this.tone(g, t, 0.2, 'sine', base, base * 1.5, 0.4);
-    this.tone(g, t + 0.06, 0.25, 'triangle', base * 1.5, base * 2, 0.25);
+    const t = (this.ctx as AudioContext).currentTime + 0.06;
+    const root = 392 * Math.pow(2, ((n - 1) * 2) / 12);
+    const steps = [0, 4, 7, 12, 16];
+    for (let i = 0; i < n; i++) {
+      const f = root * Math.pow(2, steps[i] / 12);
+      this.tone(g, t + i * 0.055, 0.16, 'triangle', f, f, 0.26);
+    }
+    const top = root * Math.pow(2, steps[n - 1] / 12);
+    this.tone(g, t + n * 0.055, 0.32 + n * 0.04, 'sine', top * 2, top * 2, 0.16);
+    if (n === 5) for (const st of [0, 7, 12]) this.tone(g, t + 0.34, 0.6, 'sawtooth', root * Math.pow(2, st / 12), root * Math.pow(2, st / 12), 0.05);
+    if (headshot) this.noise(g, t, 0.05, 'bandpass', 5200, 3, 0.35);
   }
 }
 

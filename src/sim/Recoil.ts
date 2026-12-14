@@ -7,6 +7,9 @@ export interface RecoilOffset {
   yaw: number;
 }
 
+/** Fraction of the normal climb applied to each bullet of the tight opening. */
+export const TIGHT_CLIMB = 0.18;
+
 /**
  * Cumulative recoil offset after `shots` shots (deterministic, learnable pattern).
  * Shot 0 has zero offset so the first bullet goes where you aim.
@@ -15,10 +18,13 @@ export interface RecoilOffset {
 export function recoilAt(def: WeaponDef, shots: number, out: RecoilOffset = { pitch: 0, yaw: 0 }): RecoilOffset {
   const r = def.recoil;
   const s = Math.max(0, shots);
+  const tight = r.tightShots ?? 0;
   const n = r.climbShots;
-  const climbPart = Math.min(s, n);
-  const tailPart = Math.max(0, s - n);
-  out.pitch = r.climb * climbPart + r.tailClimb * tailPart;
+  // Tight opening: bullets 2..tight+1 barely move, then the pattern climbs, then sways.
+  const tightPart = Math.min(s, tight);
+  const climbPart = Math.min(Math.max(0, s - tight), n);
+  const tailPart = Math.max(0, s - tight - n);
+  out.pitch = r.climb * (TIGHT_CLIMB * tightPart + climbPart) + r.tailClimb * tailPart;
   // Early shots drift very slightly right, then a learnable left/right sway.
   const early = -0.04 * r.climb * climbPart;
   const sway = tailPart > 0 ? r.swayAmp * Math.sin(tailPart * r.swayFreq) : 0;

@@ -93,6 +93,10 @@ export class Actor {
   // Movement feedback
   stepAcc = 0;
   airTime = 0;
+  /** Seconds of tagging slow-down left (set when hit). */
+  tagT = 0;
+  /** Seconds of landing inaccuracy left. */
+  landT = 0;
   // Bookkeeping
   readonly input: ActorInput = emptyInput();
   readonly stats: MatchStats = { kills: 0, deaths: 0, assists: 0, score: 0, damage: 0, headshots: 0, plants: 0, defuses: 0 };
@@ -171,6 +175,8 @@ export class Actor {
     this.spentThisRound = 0;
     this.purchases.length = 0;
     this.killedBy = -1;
+    this.tagT = 0;
+    this.landT = 0;
   }
 
   resetWeaponState(): void {

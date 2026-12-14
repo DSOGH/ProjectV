@@ -43,9 +43,17 @@ Checks: `npm run typecheck` · `npm test` (node:test via tsx) · `npm run shots`
 - [x] Map: per-surface procedural textures, instanced barrels, sun + ambient + hemisphere lighting
 - [x] UI: new menu with lobby operator, HUD (pips, bars, ammo with icon), buy grid with rendered silhouettes, icon touch buttons, 844x390 layout
 
+## Round 3 — moment-to-moment feel
+- [x] Movement: run 5.4 / walk 3.0 / crouch 2.0 m/s; counter-strafe brake (64 m/s², accuracy back in <0.1 s) vs slower key-release coast; limited air control (no speed gain); landing inaccuracy window; tagging slow (to 28% speed, recovers over 0.5 s)
+- [x] Footsteps: walk/crouch silent; running steps spatialised with a linear falloff to silence at 30 m (bots hear the same 30 m)
+- [x] Gunplay: perfect first bullet at rest (single-projectile weapons), rifles/SMGs keep a tight 2–3 bullet opening before the climb + sway, crouch tightens spray, run-and-gun error raised
+- [x] Feedback: distinct synth headshot vs body hit sounds, headshot/wallbang icons + weapon icons in the kill feed, enemy hit flash, tracking damage-direction arcs, kill banner with an escalating 1–5 kill sting, death recap (killer, weapon, HP left, damage both ways with H/B/L), spectate killer for 3 s then teammates (click/tap cycles), cleaner combat report
+- [x] Full crosshair builder with live preview (still/moving/firing), colour presets + hex, outline, centre dot, inner/outer lines, movement/firing error per line set, PVX1 import/export codes
+- [x] Tests: counter-strafe timing, air/landing, tagging, first shot vs spray pattern, crosshair code round trip
+
 ## Not done (scope cut for this run)
 - [ ] Phase 6: Terrace, Oasis Relay, Spire, Sanctum
-- [ ] Phase 7: Store + Store Rotation Configurator; full crosshair builder (only colour preset now); button layout editor
+- [ ] Phase 7: Store + Store Rotation Configurator; button layout editor
 - [ ] Phase 8: skin system, skin lines, Pulse Balisong, kill banners, skin packs
 - [ ] Phase 9: perf pass on throttled mobile profile; memory baseline check
 - [ ] Inspect (Y) animation; bots using door switches; utility-AI scoring beyond the current rule-based brain

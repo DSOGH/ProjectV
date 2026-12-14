@@ -46,7 +46,9 @@ export interface SpreadDef {
 }
 
 export interface RecoilDef {
-  /** Vertical climb per shot (degrees) for the first `climbShots` shots. */
+  /** Opening bullets (after the first) that stay tight before the climb starts. */
+  tightShots?: number;
+  /** Vertical climb per shot (degrees) for the `climbShots` shots after the tight opening. */
   climb: number;
   climbShots: number;
   /** Vertical climb per shot after `climbShots`. */
@@ -109,7 +111,7 @@ export interface WeaponDef {
   audio: AudioClass;
 }
 
-const RIFLE_SPREAD: SpreadDef = { base: 0.25, move: 3.4, jump: 8, crouchMult: 0.85, adsMult: 0.75, sprayGrowth: 0.18, sprayMax: 2.6 };
+const RIFLE_SPREAD: SpreadDef = { base: 0.25, move: 5.2, jump: 9, crouchMult: 0.72, adsMult: 0.75, sprayGrowth: 0.18, sprayMax: 2.6 };
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pike: {
@@ -164,7 +166,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: [ { from: 0, head: 67, body: 27, leg: 23 }, { from: 20, head: 58, body: 23, leg: 19 } ],
     range: 60, equipTime: 0.75, reloadTime: 2.0, emptyReloadTime: 2.0,
     spread: { base: 0.9, move: 1.5, jump: 5, crouchMult: 0.9, adsMult: 0.8, sprayGrowth: 0.22, sprayMax: 3 },
-    recoil: { climb: 0.45, climbShots: 6, tailClimb: 0.1, swayAmp: 1.2, swayFreq: 0.6, recoveryDelay: 0.12, recoveryRate: 14, viewKick: 0.25 },
+    recoil: { tightShots: 2, climb: 0.45, climbShots: 6, tailClimb: 0.1, swayAmp: 1.2, swayFreq: 0.6, recoveryDelay: 0.12, recoveryRate: 14, viewKick: 0.25 },
     adsZoom: 1.15, penetration: 0, moveMult: 1.0, suppressed: false, audio: 'smg',
   },
   wraith: {
@@ -173,7 +175,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: [ { from: 0, head: 78, body: 26, leg: 22 }, { from: 15, head: 66, body: 22, leg: 18 } ],
     range: 70, equipTime: 0.75, reloadTime: 2.25, emptyReloadTime: 2.25,
     spread: { base: 0.5, move: 1.6, jump: 5, crouchMult: 0.9, adsMult: 0.7, sprayGrowth: 0.18, sprayMax: 2.4 },
-    recoil: { climb: 0.4, climbShots: 7, tailClimb: 0.1, swayAmp: 1.0, swayFreq: 0.55, recoveryDelay: 0.12, recoveryRate: 14, viewKick: 0.25 },
+    recoil: { tightShots: 2, climb: 0.4, climbShots: 7, tailClimb: 0.1, swayAmp: 1.0, swayFreq: 0.55, recoveryDelay: 0.12, recoveryRate: 14, viewKick: 0.25 },
     adsZoom: 1.15, penetration: 1, moveMult: 1.0, suppressed: true, audio: 'suppressed',
   },
   mastiff: {
@@ -182,7 +184,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: [ { from: 0, head: 116, body: 35, leg: 29 }, { from: 30, head: 105, body: 32, leg: 27 } ],
     range: 100, equipTime: 1.0, reloadTime: 2.5, emptyReloadTime: 2.5,
     spread: { ...RIFLE_SPREAD, base: 0.35, sprayGrowth: 0.2 },
-    recoil: { climb: 0.55, climbShots: 6, tailClimb: 0.15, swayAmp: 0.9, swayFreq: 0.7, recoveryDelay: 0.14, recoveryRate: 11, viewKick: 0.3 },
+    recoil: { tightShots: 2, climb: 0.55, climbShots: 6, tailClimb: 0.15, swayAmp: 0.9, swayFreq: 0.7, recoveryDelay: 0.14, recoveryRate: 11, viewKick: 0.3 },
     alt: { kind: 'burst', burst: 3, burstRate: 15, spreadMult: 0.6, adsBurst: true },
     adsZoom: 1.25, penetration: 1, moveMult: 0.95, suppressed: false, audio: 'rifle',
   },
@@ -201,7 +203,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: [ { from: 0, head: 156, body: 39, leg: 33 }, { from: 15, head: 140, body: 35, leg: 29 } ],
     range: 120, equipTime: 1.0, reloadTime: 2.5, emptyReloadTime: 2.5,
     spread: { ...RIFLE_SPREAD, base: 0.2, sprayGrowth: 0.16 },
-    recoil: { climb: 0.48, climbShots: 7, tailClimb: 0.12, swayAmp: 0.9, swayFreq: 0.62, recoveryDelay: 0.13, recoveryRate: 12, viewKick: 0.3 },
+    recoil: { tightShots: 3, climb: 0.48, climbShots: 7, tailClimb: 0.12, swayAmp: 0.9, swayFreq: 0.62, recoveryDelay: 0.13, recoveryRate: 12, viewKick: 0.3 },
     adsZoom: 1.25, penetration: 1, moveMult: 0.95, suppressed: true, audio: 'suppressed',
   },
   ironclad: {
@@ -210,7 +212,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: [ { from: 0, head: 160, body: 40, leg: 34 } ],
     range: 120, equipTime: 1.0, reloadTime: 2.5, emptyReloadTime: 2.5,
     spread: { ...RIFLE_SPREAD, base: 0.25, sprayGrowth: 0.22 },
-    recoil: { climb: 0.62, climbShots: 6, tailClimb: 0.15, swayAmp: 1.15, swayFreq: 0.58, recoveryDelay: 0.14, recoveryRate: 10, viewKick: 0.32 },
+    recoil: { tightShots: 3, climb: 0.62, climbShots: 6, tailClimb: 0.15, swayAmp: 1.15, swayFreq: 0.58, recoveryDelay: 0.14, recoveryRate: 10, viewKick: 0.32 },
     adsZoom: 1.25, penetration: 1, moveMult: 0.95, suppressed: false, audio: 'rifle',
   },
   longbow: {

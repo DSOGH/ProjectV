@@ -14,7 +14,8 @@ import { Doors, type DoorEvent } from './Doors';
 import { Economy, type TeamId } from './Economy';
 import { compileMap, type CompiledMap } from './MapCompile';
 import { Rng, dirFromAngles, v3, type V3 } from './math';
-import { stepMovement, type MoveEvents } from './Movement';
+import { applyTag, stepMovement, type MoveEvents } from './Movement';
+import { MOVE } from '../config/movement';
 import { RoundStateMachine, type RoundEvent, type RoundResult } from './RoundStateMachine';
 import { applySpread } from './Spread';
 import { updateWeapon, type FireRequest, type WeaponEvents } from './Weapons';
@@ -427,7 +428,7 @@ export class Match {
       const b = a.body;
       const surface = b.y > 2 ? 'metal' : 'concrete';
       this.emit({ type: 'footstep', actor: a.id, x: b.x, y: b.y, z: b.z, surface });
-      this.noise(a, 22);
+      this.noise(a, MOVE.footstepRange);
     },
   };
 
@@ -478,6 +479,7 @@ export class Match {
     attacker.stats.damage += r.dealt;
     victim.lastDamageFrom = attacker.id;
     victim.lastDamageTime = this.time;
+    applyTag(victim);
     this.emit({ type: 'hit', attacker: attacker.id, victim: victim.id, zone, damage: r.dealt, killed: r.killed, x, y, z, wallbang });
     this.ai.onDamaged(victim, attacker);
     if (r.killed) this.kill(victim, attacker, weapon, zone === 'head', wallbang);

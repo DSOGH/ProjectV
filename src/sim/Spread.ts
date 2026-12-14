@@ -11,22 +11,57 @@ export interface SpreadState {
   ads: boolean;
   /** Spray counter (fractional shots). */
   spray: number;
+  /** Landing inaccuracy 0..1 (1 = just touched down). */
+  landing?: number;
   /** Extra multiplier (e.g. alt-burst). */
   mult?: number;
 }
 
-/** Total firing error in degrees. Uses *current* velocity, so counter-strafing works. */
-export function computeSpread(def: WeaponDef, s: SpreadState): number {
+/** Below this fraction of run speed the player counts as stopped (counter-strafe window). */
+export const STOP_FRAC = 0.12;
+
+/** Error split into its sources, in degrees (before stance multipliers). */
+export interface SpreadParts {
+  base: number;
+  move: number;
+  fire: number;
+  air: number;
+  mult: number;
+}
+
+/**
+ * True when the next bullet is a "first shot": recovered spray, single projectile, not an
+ * unscoped sniper. First shots at rest carry zero error.
+ */
+export function isFirstShot(def: WeaponDef, spray: number): boolean {
+  return spray < 1 && def.pellets === 1 && def.category !== 'sniper' && def.category !== 'melee';
+}
+
+export function spreadParts(def: WeaponDef, s: SpreadState, out: SpreadParts): SpreadParts {
   const sp = def.spread;
   const moveFrac = Math.min(1, s.hSpeed / Math.max(0.01, s.runSpeed));
-  // Below ~walk threshold error ramps in quadratically so near-stopped is near-perfect.
-  const moveErr = sp.move * (moveFrac < 0.12 ? 0 : moveFrac * moveFrac * 0.45 + moveFrac * 0.55);
-  const sprayErr = Math.min(sp.sprayMax, Math.max(0, s.spray - 1) * sp.sprayGrowth);
-  let err = sp.base + moveErr + sprayErr + (s.airborne ? sp.jump : 0);
-  if (s.crouching) err *= sp.crouchMult;
-  if (s.ads) err *= sp.adsMult;
-  if (s.mult !== undefined) err *= s.mult;
-  return err;
+  // Below the stop threshold there is no movement error at all, so a counter-strafe restores
+  // full accuracy the moment velocity is (nearly) zero. Above it error ramps toward running.
+  out.move = sp.move * (moveFrac < STOP_FRAC ? 0 : moveFrac * moveFrac * 0.45 + moveFrac * 0.55);
+  out.base = isFirstShot(def, s.spray) ? 0 : sp.base;
+  // Spray: the first `tightShots` bullets stay tight, then error grows toward the cap.
+  const tight = def.recoil.tightShots ?? 0;
+  out.fire = Math.min(sp.sprayMax, Math.max(0, s.spray - 1 - tight) * sp.sprayGrowth);
+  out.air = (s.airborne ? sp.jump : 0) + sp.jump * 0.5 * (s.landing ?? 0);
+  let m = 1;
+  if (s.crouching) m *= sp.crouchMult;
+  if (s.ads) m *= sp.adsMult;
+  if (s.mult !== undefined) m *= s.mult;
+  out.mult = m;
+  return out;
+}
+
+const partsTmp: SpreadParts = { base: 0, move: 0, fire: 0, air: 0, mult: 1 };
+
+/** Total firing error in degrees. Uses *current* velocity, so counter-strafing works. */
+export function computeSpread(def: WeaponDef, s: SpreadState): number {
+  const p = spreadParts(def, s, partsTmp);
+  return (p.base + p.move + p.fire + p.air) * p.mult;
 }
 
 /**

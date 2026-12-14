@@ -7,8 +7,11 @@ import { Rng, DEG } from '../sim/math';
 
 const still = { hSpeed: 0, runSpeed: 5.4, airborne: false, crouching: false, ads: false, spray: 0 };
 
-test('first shot at rest uses only base error', () => {
-  assert.equal(computeSpread(WEAPONS.ironclad, still), WEAPONS.ironclad.spread.base);
+test('first shot at rest is perfectly accurate; follow-up shots use base error', () => {
+  assert.equal(computeSpread(WEAPONS.ironclad, still), 0);
+  assert.equal(computeSpread(WEAPONS.pike, still), 0);
+  assert.equal(computeSpread(WEAPONS.ironclad, { ...still, spray: 1 }), WEAPONS.ironclad.spread.base);
+  assert.ok(computeSpread(WEAPONS.scatter, still) > 0, 'shotgun pellets still spread');
 });
 
 test('movement error scales with current speed; walking is about a third of running', () => {
@@ -23,19 +26,19 @@ test('movement error scales with current speed; walking is about a third of runn
 });
 
 test('counter-strafe: almost-stopped velocity gives first-shot accuracy', () => {
-  assert.equal(computeSpread(WEAPONS.halcyon, { ...still, hSpeed: 0.5 }), WEAPONS.halcyon.spread.base);
+  assert.equal(computeSpread(WEAPONS.halcyon, { ...still, hSpeed: 0.5 }), 0);
 });
 
 test('jump, crouch and ADS modifiers', () => {
-  const base = computeSpread(WEAPONS.ironclad, still);
+  const base = computeSpread(WEAPONS.ironclad, { ...still, spray: 1 });
   assert.ok(computeSpread(WEAPONS.ironclad, { ...still, airborne: true }) > base + 6);
-  assert.ok(computeSpread(WEAPONS.ironclad, { ...still, crouching: true }) < base);
-  assert.ok(computeSpread(WEAPONS.ironclad, { ...still, ads: true }) < base);
+  assert.ok(computeSpread(WEAPONS.ironclad, { ...still, spray: 1, crouching: true }) < base);
+  assert.ok(computeSpread(WEAPONS.ironclad, { ...still, spray: 1, ads: true }) < base);
   assert.equal(computeSpread(WEAPONS.longbow, { ...still, ads: true }), 0, 'scoped sniper is perfect');
 });
 
 test('spray grows error but is capped', () => {
-  const s5 = computeSpread(WEAPONS.ironclad, { ...still, spray: 5 });
+  const s5 = computeSpread(WEAPONS.ironclad, { ...still, spray: 6 });
   const s50 = computeSpread(WEAPONS.ironclad, { ...still, spray: 50 });
   assert.ok(s5 > WEAPONS.ironclad.spread.base);
   assert.equal(s50, WEAPONS.ironclad.spread.base + WEAPONS.ironclad.spread.sprayMax);

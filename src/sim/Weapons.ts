@@ -2,6 +2,7 @@ import { MELEE_HEAVY_RATE, type WeaponDef } from '../config/weapons';
 import type { Actor, WeaponSlot } from './Actor';
 import { recoilAt, recoverSpray } from './Recoil';
 import { computeSpread } from './Spread';
+import { landingFactor } from './Movement';
 import { MOVE } from '../config/movement';
 import { DEG } from './math';
 
@@ -73,6 +74,7 @@ function fireOne(a: Actor, now: number, infiniteAmmo: boolean, spreadMult: numbe
     crouching: a.crouchT > 0.5,
     ads: a.ads,
     spray: a.spray,
+    landing: landingFactor(a),
     mult: spreadMult,
   });
   const aim = aimAngles(a, a.yaw, a.pitch, { yaw: 0, pitch: 0 });
